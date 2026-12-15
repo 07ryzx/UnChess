@@ -210,6 +210,7 @@ pub fn find_board(f: &ScreenFrame, cached: Option<BoardRect>) -> Option<BoardRec
 #[derive(Clone)]
 struct CellFeatures {
     color: Option<Color>,
+    highlighted: bool,
     mask_16: [f32; 256], // 16x16 foreground silhouette mask
     height_frac: f32,
     top_w: f32,
@@ -224,6 +225,7 @@ impl Default for CellFeatures {
     fn default() -> Self {
         Self {
             color: None,
+            highlighted: false,
             mask_16: [0.0; 256],
             height_frac: 0.0,
             top_w: 0.0,
@@ -236,6 +238,11 @@ impl Default for CellFeatures {
     }
 }
 
+#[inline]
+fn is_yellow_hl(col: [u8; 3]) -> bool {
+    col[0] > 160 && col[1] > 155 && col[2] < 125
+}
+
 fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
     let mut out = std::array::from_fn(|_| CellFeatures::default());
     let margin = (b.cell as f32 * 0.10).round() as i32;
@@ -243,9 +250,17 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
 
     for r in 0..8 {
         for c in 0..8 {
-            let sx0 = b.x + c * b.cell + margin;
-            let sy0 = b.y + r * b.cell + margin;
+            let cell_x = b.x + c * b.cell;
+            let cell_y = b.y + r * b.cell;
+            let sx0 = cell_x + margin;
+            let sy0 = cell_y + margin;
             let bg = if (r + c) % 2 == 0 { b.light } else { b.dark };
+
+            // Detect per-cell highlight color from outer corners (away from pieces & rank/file labels)
+            let c_tr = f.rgb(cell_x + b.cell - 4, cell_y + 4);
+            let c_br = f.rgb(cell_x + b.cell - 4, cell_y + b.cell - 4);
+            let hl = is_yellow_hl(c_tr) || is_yellow_hl(c_br);
+            let cell_bg = if hl { c_tr } else { bg };
 
             let mut mask = [0.0f32; 256];
             let mut bright = 0;
@@ -259,9 +274,9 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
                     let px = sx0 + (gx * inner) / 16 + (inner / 32);
                     let py = sy0 + (gy * inner) / 16 + (inner / 32);
                     let col = f.rgb(px, py);
-                    let d = rgb_dist(col, bg);
-                    let is_yellow = col[0] > 165 && col[1] > 165 && col[2] < 130 && d < 160;
-                    if d > 40 && !is_yellow {
+                    let d = rgb_dist(col, bg).min(rgb_dist(col, cell_bg));
+                    let is_yellow = is_yellow_hl(col) && d < 160;
+                    if d > 42 && !is_yellow {
                         mask[gy as usize * 16 + gx as usize] = 1.0;
                         occ += 1;
                         if gy < min_y { min_y = gy; }
@@ -270,22 +285,25 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
                         let min_c = col[0].min(col[1]).min(col[2]) as i32;
                         let lum = (col[0] as i32 * 30 + col[1] as i32 * 59 + col[2] as i32 * 11) / 100;
                         let sat = max_c - min_c;
-                        if lum > 175 && sat < 65 { bright += 1; }
-                        else if lum < 95 { dark += 1; }
+                        if lum > 170 && sat < 70 { bright += 1; }
+                        else if lum < 100 { dark += 1; }
                     }
                 }
             }
 
             let idx = (r * 8 + c) as usize;
-            if (occ as f32 / 256.0) > 0.085 {
+            let height_frac = if max_y >= min_y { (max_y - min_y + 1) as f32 / 16.0 } else { 0.0 };
+            let row_sum = |y0: usize, y1: usize| -> f32 {
+                let mut s = 0.0;
+                for y in y0..y1 {
+                    for x in 0..16 { s += mask[y * 16 + x]; }
+                }
+                s / ((y1 - y0) * 16) as f32
+            };
+            let base_w = row_sum(12, 16);
+            // Ignore empty squares that only have a small centered legal-move dot
+            if (occ as f32 / 256.0) > 0.095 && height_frac >= 0.44 && base_w >= 0.06 {
                 let color = if bright > dark { Color::White } else { Color::Black };
-                let row_sum = |y0: usize, y1: usize| -> f32 {
-                    let mut s = 0.0;
-                    for y in y0..y1 {
-                        for x in 0..16 { s += mask[y * 16 + x]; }
-                    }
-                    s / ((y1 - y0) * 16) as f32
-                };
                 let mut asym_sum = 0.0f32;
                 for y in 0..16 {
                     for x in 0..8 {
@@ -294,15 +312,18 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
                 }
                 out[idx] = CellFeatures {
                     color: Some(color),
+                    highlighted: hl,
                     mask_16: mask,
-                    height_frac: if max_y >= min_y { (max_y - min_y + 1) as f32 / 16.0 } else { 0.0 },
+                    height_frac,
                     top_w: row_sum(0, 4),
                     upper_w: row_sum(4, 8),
                     mid_w: row_sum(8, 12),
-                    base_w: row_sum(12, 16),
+                    base_w,
                     asym: asym_sum / 128.0,
                     fill: occ as f32 / 256.0,
                 };
+            } else {
+                out[idx].highlighted = hl;
             }
         }
     }
@@ -323,19 +344,20 @@ fn piece_idx(p: Piece) -> usize {
 }
 
 fn classify_geometric(cf: &CellFeatures) -> PieceType {
-    if cf.height_frac < 0.66 && cf.top_w < 0.14 && cf.base_w > 0.25 {
+    // Pawns are distinctly shorter and narrower than bishops/queens/kings
+    if cf.height_frac <= 0.72 && cf.asym < 0.16 && cf.fill < 0.36 {
         return PieceType::Pawn;
     }
-    if cf.asym > 0.18 {
+    if cf.asym > 0.17 {
         return PieceType::Knight;
     }
-    if cf.top_w > 0.30 && cf.upper_w > 0.30 && cf.fill > 0.42 {
+    if cf.top_w > 0.26 && cf.upper_w > 0.28 && cf.fill > 0.38 {
         return PieceType::Rook;
     }
-    if cf.height_frac > 0.78 && cf.top_w > 0.22 {
+    if cf.height_frac >= 0.78 && cf.upper_w > 0.25 {
         return if cf.fill > 0.40 { PieceType::Queen } else { PieceType::King };
     }
-    if cf.top_w < 0.24 && cf.mid_w > cf.top_w {
+    if cf.height_frac >= 0.70 && cf.top_w < 0.24 && cf.mid_w > cf.top_w {
         return PieceType::Bishop;
     }
     PieceType::Pawn
@@ -392,12 +414,29 @@ pub fn sq_to_screen_center(sq: u8, b: &BoardRect, flipped: bool) -> (f64, f64) {
     (cx, cy)
 }
 
+fn detect_turn_from_highlight(cells: &[CellFeatures; 64]) -> Option<Color> {
+    let mut moved_color: Option<Color> = None;
+    for cell in cells.iter() {
+        if cell.highlighted {
+            if let Some(c) = cell.color {
+                match moved_color {
+                    None => moved_color = Some(c),
+                    Some(prev) if prev != c => return None,
+                    _ => {}
+                }
+            }
+        }
+    }
+    moved_color.map(|c| c.flip())
+}
+
 pub struct VisionTracker {
     pub rect: Option<BoardRect>,
     pub board: Option<Board>,
     pub my_color: Color,
     pub last_move: Option<Move>,
     pub templates: [Option<[f32; 256]>; 12],
+    unmatched_frames: u8,
 }
 
 impl VisionTracker {
@@ -408,6 +447,7 @@ impl VisionTracker {
             my_color: Color::White,
             last_move: None,
             templates: [None; 12],
+            unmatched_frames: 0,
         }
     }
 
@@ -416,7 +456,10 @@ impl VisionTracker {
             let sq = screen_idx_to_sq(i, flipped) as usize;
             if let Some(p) = b.sq[sq] {
                 if cells[i].color == Some(p.color) {
-                    self.templates[piece_idx(p)] = Some(cells[i].mask_16);
+                    let idx = piece_idx(p);
+                    if !cells[i].highlighted || self.templates[idx].is_none() {
+                        self.templates[idx] = Some(cells[i].mask_16);
+                    }
                 }
             }
         }
@@ -470,6 +513,7 @@ impl VisionTracker {
 
         if let Some(bot_color) = is_starting_occ(&cells) {
             self.my_color = bot_color;
+            self.unmatched_frames = 0;
             let b = starting_board();
             let flipped = self.my_color == Color::Black;
             self.learn_templates(&cells, &b, flipped);
@@ -490,6 +534,7 @@ impl VisionTracker {
                 }
             }
             if same {
+                self.unmatched_frames = 0;
                 return Some((rect, prev.clone(), self.my_color, None, false));
             }
 
@@ -505,6 +550,7 @@ impl VisionTracker {
                     }
                 }
                 if ok {
+                    self.unmatched_frames = 0;
                     self.learn_templates(&cells, &cand, flipped);
                     self.board = Some(cand.clone());
                     self.last_move = Some(mv);
@@ -526,6 +572,7 @@ impl VisionTracker {
                         }
                     }
                     if ok {
+                        self.unmatched_frames = 0;
                         self.learn_templates(&cells, &cand, flipped);
                         self.board = Some(cand.clone());
                         self.last_move = Some(mv2);
@@ -548,6 +595,7 @@ impl VisionTracker {
                     }
                 }
                 if ok {
+                    self.unmatched_frames = 0;
                     self.learn_templates(&cells, &cand, flipped);
                     self.board = Some(cand.clone());
                     self.last_move = Some(mv);
@@ -555,14 +603,22 @@ impl VisionTracker {
                 }
             }
 
-            // If board jumped >2 plies (e.g. game reset/navigation), re-sync via vision AI
-            let resync = self.build_from_vision(&cells, flipped, self.my_color);
+            // Debounce transient animation/drag frames before full resync
+            self.unmatched_frames = self.unmatched_frames.saturating_add(1);
+            if self.unmatched_frames < 3 {
+                return Some((rect, prev.clone(), self.my_color, None, false));
+            }
+            self.unmatched_frames = 0;
+
+            // If board jumped >2 plies (e.g. game reset/navigation), re-sync via vision AI + highlight turn
+            let turn = detect_turn_from_highlight(&cells).unwrap_or(prev.turn);
+            let resync = self.build_from_vision(&cells, flipped, turn);
             self.board = Some(resync.clone());
             self.last_move = None;
             return Some((rect, resync, self.my_color, None, true));
         }
 
-        // Initial mid-game detection via 16x16 vision classifier
+        // Initial mid-game detection via 16x16 vision classifier + highlight turn
         let mut w_bot = 0;
         let mut b_bot = 0;
         for i in 40..64 {
@@ -574,8 +630,60 @@ impl VisionTracker {
         }
         self.my_color = if b_bot > w_bot { Color::Black } else { Color::White };
         let flipped = self.my_color == Color::Black;
-        let b = self.build_from_vision(&cells, flipped, self.my_color);
+        let turn = detect_turn_from_highlight(&cells).unwrap_or(self.my_color);
+        let b = self.build_from_vision(&cells, flipped, turn);
         self.board = Some(b.clone());
         Some((rect, b, self.my_color, None, true))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pawn_not_classified_as_bishop() {
+        let pawn = CellFeatures {
+            color: Some(Color::White),
+            highlighted: false,
+            mask_16: [0.0; 256],
+            height_frac: 0.6875,
+            top_w: 0.08,
+            upper_w: 0.18,
+            mid_w: 0.25,
+            base_w: 0.42,
+            asym: 0.04,
+            fill: 0.24,
+        };
+        assert_eq!(classify_geometric(&pawn), PieceType::Pawn);
+
+        let bishop = CellFeatures {
+            color: Some(Color::White),
+            highlighted: false,
+            mask_16: [0.0; 256],
+            height_frac: 0.8125,
+            top_w: 0.14,
+            upper_w: 0.24,
+            mid_w: 0.34,
+            base_w: 0.48,
+            asym: 0.05,
+            fill: 0.32,
+        };
+        assert_eq!(classify_geometric(&bishop), PieceType::Bishop);
+    }
+
+    #[test]
+    fn highlight_detects_opponent_turn() {
+        let mut cells = std::array::from_fn(|_| CellFeatures::default());
+        // White piece moved onto highlighted square -> Black's turn
+        cells[36].highlighted = true;
+        cells[36].color = Some(Color::White);
+        cells[52].highlighted = true;
+        cells[52].color = None;
+        assert_eq!(detect_turn_from_highlight(&cells), Some(Color::Black));
+
+        // Black piece moved onto highlighted square -> White's turn
+        cells[36].color = Some(Color::Black);
+        assert_eq!(detect_turn_from_highlight(&cells), Some(Color::White));
     }
 }
