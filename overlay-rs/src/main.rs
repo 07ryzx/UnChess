@@ -1661,19 +1661,19 @@ fn handle_http_post(body: &str) -> Option<String> {
 }
 
 fn classify_standalone(loss: f64, gap: f64, is_top: bool, is_sac: bool, is_mate: bool, best_win: f64) -> (&'static str, &'static str, u32) {
-    if is_top && is_sac && best_win < 82.0 && gap >= 14.0 {
+    if is_sac && (is_top || loss <= 1.2) && best_win < 82.0 && gap >= 12.0 {
         ("brilliant", "!!", 0x1BACA6)
-    } else if is_top && ((gap >= 18.0 && best_win < 88.0) || is_mate) {
+    } else if is_top && ((gap >= 16.0 && best_win < 88.0) || is_mate) {
         ("great", "!", 0x5C8BB0)
     } else if is_top || loss <= 1.2 {
         ("best", "\u{2605}", 0x81B64C)
-    } else if loss <= 3.0 {
+    } else if loss <= 3.5 {
         ("excellent", "\u{2713}", 0x96BC4B)
-    } else if loss <= 6.5 {
+    } else if loss <= 7.0 {
         ("good", "\u{2713}", 0x96AF8B)
-    } else if loss <= 13.0 {
+    } else if loss <= 14.0 {
         ("inaccuracy", "?!", 0xF7C631)
-    } else if loss <= 24.0 {
+    } else if loss <= 25.0 {
         ("mistake", "?", 0xE6912C)
     } else {
         ("blunder", "??", 0xCA3431)
@@ -1684,6 +1684,7 @@ fn standalone_loop() {
     let mut tracker = vision::VisionTracker::new();
     let mut prev_board: Option<engine::Board> = None;
     let mut prev_lines: Vec<engine::EngineLine> = Vec::new();
+    let mut prev_class_lines: Vec<engine::EngineLine> = Vec::new();
     let mut win_losses: Vec<f64> = Vec::new();
     let mut last_notify_until: u64 = 0;
     let mut first_board = true;
@@ -1747,15 +1748,15 @@ fn standalone_loop() {
                     last_notify_until = 0;
                 }
 
-                if move_class_en && !prev_lines.is_empty() {
-                    let best = &prev_lines[0];
-                    let gap = prev_lines.get(1).map(|s| (best.win - s.win).max(0.0)).unwrap_or(0.0);
-                    let played = prev_lines.iter().find(|l| l.mv == mv);
+                if move_class_en && !prev_class_lines.is_empty() {
+                    let best = &prev_class_lines[0];
+                    let gap = prev_class_lines.get(1).map(|s| (best.win - s.win).max(0.0)).unwrap_or(0.0);
+                    let played = prev_class_lines.iter().find(|l| l.mv == mv);
                     let is_top = played.map(|p| p.rank == 1).unwrap_or(false);
                     let loss = if let Some(p) = played {
                         (best.win - p.win).max(0.0)
                     } else {
-                        let opp_lines = engine::search_multipv(&board, 6, 300, 1);
+                        let opp_lines = engine::search_multipv(&board, 6, 280, 1);
                         let after_win = opp_lines.first().map(|l| 100.0 - l.win).unwrap_or(best.win);
                         (best.win - after_win).max(0.0)
                     };
@@ -1768,7 +1769,7 @@ fn standalone_loop() {
                     };
                     let m_val = pb.sq[mv.from as usize].map(|p| val(p.kind)).unwrap_or(0);
                     let c_val = pb.sq[mv.to as usize].map(|p| val(p.kind)).unwrap_or(0);
-                    let is_sac = m_val >= 3 && m_val > c_val;
+                    let is_sac = board.is_attacked(mv.to, board.turn) && m_val >= 3 && m_val > c_val;
                     let (key, sym, col) = classify_standalone(loss, gap, is_top, is_sac, best.mate.is_some(), best.win);
                     win_losses.push(loss);
                     let (cx, cy) = vision::sq_to_screen_center(mv.to, &rect, flipped);
@@ -1827,12 +1828,22 @@ fn standalone_loop() {
                 };
                 std::thread::sleep(std::time::Duration::from_millis(delay_ms));
             }
+            prev_class_lines = if move_class_en {
+                if eff_depth >= 6 {
+                    found.clone()
+                } else {
+                    engine::search_multipv(&board, 6, 280, 3)
+                }
+            } else {
+                Vec::new()
+            };
             prev_lines = found.clone();
             prev_board = Some(board.clone());
             found
         } else if changed {
             prev_board = Some(board.clone());
             prev_lines.clear();
+            prev_class_lines.clear();
             Vec::new()
         } else {
             prev_lines.clone()
