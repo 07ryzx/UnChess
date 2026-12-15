@@ -1,0 +1,8 @@
+overlay-rs/target/
+*.exe
+*.zip
+*.xpi
+*.png
+*.log
+.DS_Store
+Thumbs.db

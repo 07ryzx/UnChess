@@ -1,0 +1,13 @@
+[package]
+name = "unchess-overlay"
+version = "1.1.0"
+edition = "2021"
+
+[[bin]]
+name = "UnChessOverlay"
+path = "src/main.rs"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true
