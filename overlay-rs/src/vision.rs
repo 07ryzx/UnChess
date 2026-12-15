@@ -243,9 +243,20 @@ fn is_yellow_hl(col: [u8; 3]) -> bool {
     col[0] > 160 && col[1] > 155 && col[2] < 125
 }
 
+fn median_rgb(samples: &[[u8; 3]]) -> [u8; 3] {
+    let mut r: Vec<u8> = samples.iter().map(|c| c[0]).collect();
+    let mut g: Vec<u8> = samples.iter().map(|c| c[1]).collect();
+    let mut b: Vec<u8> = samples.iter().map(|c| c[2]).collect();
+    r.sort_unstable();
+    g.sort_unstable();
+    b.sort_unstable();
+    let m = samples.len() / 2;
+    [r[m], g[m], b[m]]
+}
+
 fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
     let mut out = std::array::from_fn(|_| CellFeatures::default());
-    let margin = (b.cell as f32 * 0.10).round() as i32;
+    let margin = (b.cell as f32 * 0.12).round() as i32;
     let inner = (b.cell - margin * 2).max(16);
 
     for r in 0..8 {
@@ -256,16 +267,22 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
             let sy0 = cell_y + margin;
             let bg = if (r + c) % 2 == 0 { b.light } else { b.dark };
 
-            // Detect per-cell highlight color from outer corners (away from pieces & rank/file labels)
-            let c_tr = f.rgb(cell_x + b.cell - 4, cell_y + 4);
-            let c_br = f.rgb(cell_x + b.cell - 4, cell_y + b.cell - 4);
-            let hl = is_yellow_hl(c_tr) || is_yellow_hl(c_br);
-            let cell_bg = if hl { c_tr } else { bg };
+            // Sample 5 points along the square's inner rim (past any border bevel, outside piece core)
+            let ins = (b.cell / 10).max(5);
+            let rim = [
+                f.rgb(cell_x + ins, cell_y + ins),
+                f.rgb(cell_x + b.cell / 2, cell_y + ins),
+                f.rgb(cell_x + b.cell - ins, cell_y + ins),
+                f.rgb(cell_x + ins, cell_y + b.cell / 2),
+                f.rgb(cell_x + b.cell - ins, cell_y + b.cell / 2),
+            ];
+            let cell_bg = median_rgb(&rim);
+            let hl = is_yellow_hl(rim[1]) || is_yellow_hl(rim[2]);
 
             let mut mask = [0.0f32; 256];
-            let mut bright = 0;
-            let mut dark = 0;
+            let mut lum_sum: i64 = 0;
             let mut occ = 0;
+            let mut core_occ = 0;
             let mut min_y = 16i32;
             let mut max_y = -1i32;
 
@@ -276,17 +293,16 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
                     let col = f.rgb(px, py);
                     let d = rgb_dist(col, bg).min(rgb_dist(col, cell_bg));
                     let is_yellow = is_yellow_hl(col) && d < 160;
-                    if d > 42 && !is_yellow {
+                    if d > 48 && !is_yellow {
                         mask[gy as usize * 16 + gx as usize] = 1.0;
                         occ += 1;
+                        if (3..13).contains(&gx) && (3..14).contains(&gy) {
+                            core_occ += 1;
+                        }
                         if gy < min_y { min_y = gy; }
                         if gy > max_y { max_y = gy; }
-                        let max_c = col[0].max(col[1]).max(col[2]) as i32;
-                        let min_c = col[0].min(col[1]).min(col[2]) as i32;
-                        let lum = (col[0] as i32 * 30 + col[1] as i32 * 59 + col[2] as i32 * 11) / 100;
-                        let sat = max_c - min_c;
-                        if lum > 170 && sat < 70 { bright += 1; }
-                        else if lum < 100 { dark += 1; }
+                        let lum = (col[0] as i64 * 30 + col[1] as i64 * 59 + col[2] as i64 * 11) / 100;
+                        lum_sum += lum;
                     }
                 }
             }
@@ -301,9 +317,10 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
                 s / ((y1 - y0) * 16) as f32
             };
             let base_w = row_sum(12, 16);
-            // Ignore empty squares that only have a small centered legal-move dot
-            if (occ as f32 / 256.0) > 0.095 && height_frac >= 0.44 && base_w >= 0.06 {
-                let color = if bright > dark { Color::White } else { Color::Black };
+            // Ignore textured square noise & small centered legal-move dots
+            if occ >= 28 && core_occ >= 12 && height_frac >= 0.44 && base_w >= 0.07 {
+                let avg_lum = lum_sum / (occ as i64);
+                let color = if avg_lum >= 145 { Color::White } else { Color::Black };
                 let mut asym_sum = 0.0f32;
                 for y in 0..16 {
                     for x in 0..8 {
@@ -364,17 +381,35 @@ fn classify_geometric(cf: &CellFeatures) -> PieceType {
 }
 
 fn is_starting_occ(cells: &[CellFeatures; 64]) -> Option<Color> {
-    let top_col = cells[0].color?;
-    let bot_col = cells[56].color?;
-    if top_col == bot_col {
-        return None;
-    }
+    let mut top_w = 0;
+    let mut top_b = 0;
+    let mut bot_w = 0;
+    let mut bot_b = 0;
+    let mut mid_occ = 0;
     for c in 0..16 {
-        if cells[c].color != Some(top_col) { return None; }
-        if cells[48 + c].color != Some(bot_col) { return None; }
+        match cells[c].color {
+            Some(Color::White) => top_w += 1,
+            Some(Color::Black) => top_b += 1,
+            None => {}
+        }
+        match cells[48 + c].color {
+            Some(Color::White) => bot_w += 1,
+            Some(Color::Black) => bot_b += 1,
+            None => {}
+        }
     }
     for c in 16..48 {
-        if cells[c].color.is_some() { return None; }
+        if cells[c].color.is_some() {
+            mid_occ += 1;
+        }
+    }
+    if mid_occ > 1 {
+        return None;
+    }
+    let top_col = if top_w >= 14 { Color::White } else if top_b >= 14 { Color::Black } else { return None; };
+    let bot_col = if bot_w >= 14 { Color::White } else if bot_b >= 14 { Color::Black } else { return None; };
+    if top_col == bot_col {
+        return None;
     }
     Some(bot_col)
 }
