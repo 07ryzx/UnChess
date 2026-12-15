@@ -125,6 +125,56 @@ pub fn format_eval(cp: Option<i32>, mate: Option<i32>) -> String {
 }
 
 impl Board {
+    pub fn from_fen(fen: &str) -> Option<Self> {
+        let mut parts = fen.split_whitespace();
+        let placement = parts.next()?;
+        let turn_str = parts.next().unwrap_or("w");
+        let cas_str = parts.next().unwrap_or("-");
+        let ep_str = parts.next().unwrap_or("-");
+        let mut b = Board::default();
+        let mut rank = 7i32;
+        let mut file = 0i32;
+        for ch in placement.chars() {
+            if ch == '/' {
+                rank -= 1;
+                file = 0;
+                if rank < 0 { return None; }
+            } else if let Some(d) = ch.to_digit(10) {
+                file += d as i32;
+            } else {
+                if file < 0 || file > 7 || rank < 0 || rank > 7 { return None; }
+                let color = if ch.is_ascii_uppercase() { Color::White } else { Color::Black };
+                let kind = match ch.to_ascii_lowercase() {
+                    'p' => PieceType::Pawn,
+                    'n' => PieceType::Knight,
+                    'b' => PieceType::Bishop,
+                    'r' => PieceType::Rook,
+                    'q' => PieceType::Queen,
+                    'k' => PieceType::King,
+                    _ => return None,
+                };
+                b.sq[(rank * 8 + file) as usize] = Some(Piece { color, kind });
+                file += 1;
+            }
+        }
+        b.turn = if turn_str == "b" { Color::Black } else { Color::White };
+        if cas_str == "-" {
+            b.infer_castling();
+        } else {
+            let mut c = 0u8;
+            if cas_str.contains('K') { c |= 1; }
+            if cas_str.contains('Q') { c |= 2; }
+            if cas_str.contains('k') { c |= 4; }
+            if cas_str.contains('q') { c |= 8; }
+            b.castling = c;
+        }
+        let eb = ep_str.as_bytes();
+        if eb.len() == 2 && (b'a'..=b'h').contains(&eb[0]) && (b'1'..=b'8').contains(&eb[1]) {
+            b.ep = Some((eb[1] - b'1') * 8 + (eb[0] - b'a'));
+        }
+        Some(b)
+    }
+
     pub fn to_fen(&self) -> String {
         let mut fen = String::new();
         for r in (0..8).rev() {
@@ -693,7 +743,7 @@ impl Strategy {
     }
 }
 
-fn parse_uci(s: &str) -> Option<Move> {
+pub fn parse_uci(s: &str) -> Option<Move> {
     let b = s.as_bytes();
     if b.len() < 4 { return None; }
     let f1 = b[0].wrapping_sub(b'a');

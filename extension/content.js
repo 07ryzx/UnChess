@@ -1,0 +1,144 @@
+(() => {
+  "use strict";
+
+  const PIECE_RE = /^([wb])([pnbrqk])$/;
+  const SQ_RE = /^square-([1-8])([1-8])$/;
+  const FILES = "abcdefgh";
+
+  let lastPayload = "";
+  let lastSentAt = 0;
+
+  function sqToAlgebraic(f, r) {
+    return FILES[f - 1] + String(r);
+  }
+
+  function readBoard() {
+    const coachBlocked = location.pathname.includes("/play/coach");
+    const boardEl = document.querySelector("wc-chess-board, chess-board, .board");
+    if (!boardEl) return null;
+
+    const rect = boardEl.getBoundingClientRect();
+    if (rect.width < 120 || rect.height < 120) return null;
+
+    const myColor = boardEl.classList.contains("flipped") ? "b" : "w";
+    const grid = new Array(64).fill(null);
+
+    const pieces = boardEl.querySelectorAll(".piece");
+    for (let i = 0; i < pieces.length; i++) {
+      const cls = pieces[i].classList;
+      let pChar = null;
+      let f = 0;
+      let r = 0;
+      for (let j = 0; j < cls.length; j++) {
+        const c = cls[j];
+        const pm = PIECE_RE.exec(c);
+        if (pm) {
+          pChar = pm[1] === "w" ? pm[2].toUpperCase() : pm[2];
+        } else {
+          const sm = SQ_RE.exec(c);
+          if (sm) {
+            f = Number(sm[1]);
+            r = Number(sm[2]);
+          }
+        }
+      }
+      if (pChar && f >= 1 && f <= 8 && r >= 1 && r <= 8) {
+        grid[(r - 1) * 8 + (f - 1)] = pChar;
+      }
+    }
+
+    let fenRows = [];
+    let count = 0;
+    for (let r = 7; r >= 0; r--) {
+      let rowStr = "";
+      let empty = 0;
+      for (let f = 0; f < 8; f++) {
+        const p = grid[r * 8 + f];
+        if (!p) {
+          empty++;
+        } else {
+          if (empty > 0) {
+            rowStr += empty;
+            empty = 0;
+          }
+          rowStr += p;
+          count++;
+        }
+      }
+      if (empty > 0) rowStr += empty;
+      fenRows.push(rowStr);
+    }
+    if (count < 2) return null;
+
+    // Infer turn & lastMove from highlights and clocks without mutating DOM
+    let turn = null;
+    let lastMove = null;
+    const hls = boardEl.querySelectorAll(".highlight");
+    const hlSquares = [];
+    for (let i = 0; i < hls.length; i++) {
+      const cls = hls[i].classList;
+      for (let j = 0; j < cls.length; j++) {
+        const sm = SQ_RE.exec(cls[j]);
+        if (sm) {
+          const f = Number(sm[1]);
+          const r = Number(sm[2]);
+          hlSquares.push({ f, r, p: grid[(r - 1) * 8 + (f - 1)] });
+        }
+      }
+    }
+
+    const occupiedHl = hlSquares.filter((s) => s.p !== null);
+    const emptyHl = hlSquares.filter((s) => s.p === null);
+    if (occupiedHl.length === 1) {
+      const movedIsWhite = occupiedHl[0].p === occupiedHl[0].p.toUpperCase();
+      turn = movedIsWhite ? "b" : "w";
+      if (emptyHl.length === 1) {
+        lastMove = sqToAlgebraic(emptyHl[0].f, emptyHl[0].r) + sqToAlgebraic(occupiedHl[0].f, occupiedHl[0].r);
+      }
+    }
+
+    if (!turn) {
+      if (document.querySelector(".clock-bottom.clock-player-turn")) {
+        turn = myColor;
+      } else if (document.querySelector(".clock-top.clock-player-turn")) {
+        turn = myColor === "w" ? "b" : "w";
+      } else {
+        turn = "w";
+      }
+    }
+
+    const dpr = window.devicePixelRatio || 1;
+    const sidePad = Math.max(0, Math.round((window.outerWidth - window.innerWidth) / 2));
+    const topChrome = Math.max(0, window.outerHeight - window.innerHeight - sidePad);
+    const sx = (window.screenX + sidePad + rect.left) * dpr;
+    const sy = (window.screenY + topChrome + rect.top) * dpr;
+    const cell = (rect.width / 8) * dpr;
+
+    return {
+      kind: "dom_sync",
+      fen: `${fenRows.join("/")} ${turn} - - 0 1`,
+      myColor,
+      lastMove,
+      coachBlocked,
+      x: Math.round(sx),
+      y: Math.round(sy),
+      cell: Math.round(cell),
+    };
+  }
+
+  function tick() {
+    try {
+      const state = readBoard();
+      if (!state) return;
+      const key = `${state.fen}|${state.myColor}|${state.x}|${state.y}|${state.cell}|${state.coachBlocked}`;
+      const now = Date.now();
+      if (key !== lastPayload || now - lastSentAt > 1200) {
+        lastPayload = key;
+        lastSentAt = now;
+        chrome.runtime.sendMessage(state);
+      }
+    } catch (_) {}
+  }
+
+  setInterval(tick, 280);
+})();

@@ -191,10 +191,24 @@ struct AppState {
 
 unsafe impl Send for AppState {}
 
+struct ExtDomState {
+    rect: vision::BoardRect,
+    board: engine::Board,
+    my_color: engine::Color,
+    last_move: Option<engine::Move>,
+    coach_blocked: bool,
+}
+
 static APP: OnceLock<Mutex<AppState>> = OnceLock::new();
+static EXT_DOM: OnceLock<Mutex<Option<ExtDomState>>> = OnceLock::new();
 static CAPTURE_VISIBLE: AtomicBool = AtomicBool::new(false);
 static LAST_POST: AtomicU64 = AtomicU64::new(0);
 static LAST_EXT_POST: AtomicU64 = AtomicU64::new(0);
+static LAST_DOM_POST: AtomicU64 = AtomicU64::new(0);
+
+fn ext_dom() -> &'static Mutex<Option<ExtDomState>> {
+    EXT_DOM.get_or_init(|| Mutex::new(None))
+}
 
 thread_local! {
     static UI_SURFACES: std::cell::RefCell<(Surface, Surface, Surface)> =
@@ -1605,6 +1619,40 @@ unsafe extern "system" fn arrows_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
 }
 
 fn handle_http_post(body: &str) -> Option<String> {
+    if let Some(root) = json::parse(body) {
+        if root.get("kind").and_then(|v| v.as_str()) == Some("dom_sync") {
+            let fen = root.get("fen").and_then(|v| v.as_str()).unwrap_or("");
+            if let Some(board) = engine::Board::from_fen(fen) {
+                let my_color = match root.get("myColor").and_then(|v| v.as_str()) {
+                    Some("b") => engine::Color::Black,
+                    _ => engine::Color::White,
+                };
+                let x = root.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0).round() as i32;
+                let y = root.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0).round() as i32;
+                let cell = root.get("cell").and_then(|v| v.as_f64()).unwrap_or(64.0).round() as i32;
+                let last_move = root.get("lastMove").and_then(|v| v.as_str()).and_then(engine::parse_uci);
+                let coach_blocked = root.get("coachBlocked").and_then(|v| v.as_bool()).unwrap_or(false);
+                if cell >= 24 {
+                    let rect = vision::BoardRect { x, y, cell, light: [238, 238, 210], dark: [118, 150, 86] };
+                    *ext_dom().lock().unwrap() = Some(ExtDomState {
+                        rect,
+                        board,
+                        my_color,
+                        last_move,
+                        coach_blocked,
+                    });
+                    unsafe {
+                        let now = GetTickCount64();
+                        LAST_POST.store(now, Ordering::Relaxed);
+                        LAST_DOM_POST.store(now, Ordering::Relaxed);
+                    }
+                    return Some("{\"ok\":true}".into());
+                }
+            }
+            return None;
+        }
+    }
+
     let mut events = Vec::<String>::new();
     let arrows_hwnd;
     let parsed_ok;
@@ -1724,8 +1772,39 @@ fn standalone_loop() {
             continue;
         }
 
-        let Some((rect, board, my_color, played_mv, changed)) = tracker.update() else {
-            continue;
+        let last_dom = LAST_DOM_POST.load(Ordering::Relaxed);
+        let dom_active = last_dom != 0 && now.saturating_sub(last_dom) < 5000;
+        let (rect, board, my_color, played_mv, changed) = if dom_active {
+            let guard = ext_dom().lock().unwrap();
+            let Some(ref d) = *guard else { continue; };
+            if d.coach_blocked {
+                drop(guard);
+                let mut st = app().lock().unwrap();
+                st.state.coach_blocked = true;
+                st.state.arrows.clear();
+                st.state.rows.clear();
+                st.state.status_text = "Disabled in Play with Coach".into();
+                st.state.revision = st.state.revision.wrapping_add(1);
+                continue;
+            }
+            let ch = prev_board.as_ref().map(|p| p.sq != d.board.sq || p.turn != d.board.turn).unwrap_or(true);
+            let mut pmv = if ch { d.last_move } else { None };
+            if ch && pmv.is_none() {
+                if let Some(ref pb) = prev_board {
+                    for mv in pb.legal_moves() {
+                        if pb.make_move(mv).sq == d.board.sq {
+                            pmv = Some(mv);
+                            break;
+                        }
+                    }
+                }
+            }
+            (d.rect, d.board.clone(), d.my_color, pmv, ch)
+        } else {
+            let Some(v) = tracker.update() else {
+                continue;
+            };
+            v
         };
 
         LAST_POST.store(now, Ordering::Relaxed);
