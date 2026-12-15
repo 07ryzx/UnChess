@@ -101,53 +101,112 @@ fn rgb_dist(a: [u8; 3], b: [u8; 3]) -> i32 {
         + (a[2] as i32 - b[2] as i32).abs()
 }
 
+#[inline]
+fn lum(c: [u8; 3]) -> i32 {
+    (c[0] as i32 * 30 + c[1] as i32 * 59 + c[2] as i32 * 11) / 100
+}
+
 fn verify_grid(f: &ScreenFrame, bx: i32, by: i32, cell: i32) -> Option<BoardRect> {
-    if cell < 36 || cell > 180 {
+    if cell < 32 || cell > 220 {
         return None;
     }
     if bx < f.x || by < f.y || bx + cell * 8 > f.x + f.w || by + cell * 8 > f.y + f.h {
         return None;
     }
-    let mut light_samples = Vec::with_capacity(32);
-    let mut dark_samples = Vec::with_capacity(32);
+    let mut light_samples = Vec::with_capacity(64);
+    let mut dark_samples = Vec::with_capacity(64);
+    let mut grid_l = [[0u8; 3]; 64];
     for r in 0..8 {
         for c in 0..8 {
-            let px = bx + c * cell + (cell / 10).max(3);
-            let py = by + r * cell + (cell / 10).max(3);
-            let col = f.rgb(px, py);
+            let p1 = f.rgb(bx + c * cell + cell / 5, by + r * cell + cell / 6);
+            let p2 = f.rgb(bx + c * cell + (cell * 4) / 5, by + r * cell + cell / 6);
+            grid_l[(r * 8 + c) as usize] = p1;
             if (r + c) % 2 == 0 {
-                light_samples.push(col);
+                light_samples.push(p1);
+                light_samples.push(p2);
             } else {
-                dark_samples.push(col);
+                dark_samples.push(p1);
+                dark_samples.push(p2);
             }
         }
     }
-    let med = |arr: &[[u8; 3]]| -> [u8; 3] {
-        let mut r: Vec<u8> = arr.iter().map(|c| c[0]).collect();
-        let mut g: Vec<u8> = arr.iter().map(|c| c[1]).collect();
-        let mut b: Vec<u8> = arr.iter().map(|c| c[2]).collect();
-        r.sort_unstable();
-        g.sort_unstable();
-        b.sort_unstable();
-        let m = arr.len() / 2;
-        [r[m], g[m], b[m]]
-    };
-    let light = med(&light_samples);
-    let dark = med(&dark_samples);
-    if rgb_dist(light, dark) < 42 {
+    let light = median_rgb(&light_samples);
+    let dark = median_rgb(&dark_samples);
+    if rgb_dist(light, dark) < 38 || lum(light) <= lum(dark) {
         return None;
     }
+    let matches_sq = |col: [u8; 3], is_light: bool| -> bool {
+        let target = if is_light { light } else { dark };
+        rgb_dist(col, target) < 42 || is_yellow_hl(col)
+    };
     let mut ok = 0;
-    for (i, &c) in light_samples.iter().enumerate() {
-        let ly = c[0] > 165 && c[1] > 165 && c[2] < 130;
-        let dy = dark_samples[i][0] > 165 && dark_samples[i][1] > 165 && dark_samples[i][2] < 130;
-        if rgb_dist(c, light) < 34 || ly { ok += 1; }
-        if rgb_dist(dark_samples[i], dark) < 34 || dy { ok += 1; }
+    let mut top_ok = 0;
+    let mut bot_ok = 0;
+    let mut left_ok = 0;
+    let mut right_ok = 0;
+    for r in 0..8 {
+        for c in 0..8 {
+            let is_l = (r + c) % 2 == 0;
+            let p1 = f.rgb(bx + c * cell + cell / 5, by + r * cell + cell / 6);
+            let p2 = f.rgb(bx + c * cell + (cell * 4) / 5, by + r * cell + cell / 6);
+            let m1 = matches_sq(p1, is_l);
+            let m2 = matches_sq(p2, is_l);
+            if m1 { ok += 1; }
+            if m2 { ok += 1; }
+            let hit = m1 || m2;
+            if hit {
+                if r == 0 { top_ok += 1; }
+                if r == 7 { bot_ok += 1; }
+                if c == 0 { left_ok += 1; }
+                if c == 7 { right_ok += 1; }
+            }
+        }
     }
-    if ok < 50 {
+    if ok < 104 || top_ok < 6 || bot_ok < 6 || left_ok < 6 || right_ok < 6 {
         return None;
     }
     Some(BoardRect { x: bx, y: by, cell, light, dark })
+}
+
+fn refine_grid(f: &ScreenFrame, mut b: BoardRect) -> BoardRect {
+    // Score alignment by measuring color contrast across internal square boundaries
+    let score = |bx: i32, by: i32, cell: i32| -> i64 {
+        if bx < f.x + 2 || by < f.y + 2 || bx + cell * 8 + 2 > f.x + f.w || by + cell * 8 + 2 > f.y + f.h {
+            return -1;
+        }
+        let mut s: i64 = 0;
+        for k in 1..8 {
+            let x = bx + k * cell;
+            for r in 0..8 {
+                let y = by + r * cell + cell / 6;
+                s += rgb_dist(f.rgb(x - 2, y), f.rgb(x + 2, y)) as i64;
+            }
+            let y = by + k * cell;
+            for c in 0..8 {
+                let x2 = bx + c * cell + cell / 6;
+                s += rgb_dist(f.rgb(x2, y - 2), f.rgb(x2, y + 2)) as i64;
+            }
+        }
+        s
+    };
+    let mut best_s = score(b.x, b.y, b.cell);
+    for dc in -2..=2 {
+        for dx in -4..=4 {
+            for dy in -4..=4 {
+                let nc = b.cell + dc;
+                let nx = b.x + dx;
+                let ny = b.y + dy;
+                let sc = score(nx, ny, nc);
+                if sc > best_s {
+                    if let Some(v) = verify_grid(f, nx, ny, nc) {
+                        best_s = sc;
+                        b = v;
+                    }
+                }
+            }
+        }
+    }
+    b
 }
 
 pub fn find_board(f: &ScreenFrame, cached: Option<BoardRect>) -> Option<BoardRect> {
@@ -156,49 +215,64 @@ pub fn find_board(f: &ScreenFrame, cached: Option<BoardRect>) -> Option<BoardRec
             return Some(v);
         }
     }
-    let step_y = 8;
-    for sy in (f.y + 40..f.y + f.h - 300).step_by(step_y) {
+    let step_y = 6;
+    let y_end = (f.y + f.h - 60).max(f.y + 21);
+    for sy in (f.y + 20..y_end).step_by(step_y) {
         let mut transitions = Vec::new();
-        let mut prev = f.rgb(f.x, sy);
+        let mut run_col = f.rgb(f.x, sy);
         let mut run_start = f.x;
+        let mut diff_streak = 0;
+        let mut next_start = f.x;
         for sx in (f.x + 2..f.x + f.w).step_by(2) {
             let cur = f.rgb(sx, sy);
-            if rgb_dist(cur, prev) > 35 {
-                let run_len = sx - run_start;
-                if (36..=165).contains(&run_len) {
-                    transitions.push((run_start, run_len));
+            if rgb_dist(cur, run_col) > 34 {
+                if diff_streak == 0 {
+                    next_start = sx;
                 }
-                run_start = sx;
-                prev = cur;
+                diff_streak += 1;
+                if diff_streak >= 3 {
+                    let run_len = next_start - run_start;
+                    if (32..=200).contains(&run_len) {
+                        transitions.push((run_start, run_len));
+                    }
+                    run_start = next_start;
+                    run_col = cur;
+                    diff_streak = 0;
+                }
+            } else {
+                diff_streak = 0;
             }
         }
-        if transitions.len() < 7 {
+        if transitions.len() < 6 {
             continue;
         }
-        for i in 0..=transitions.len().saturating_sub(7) {
+        for i in 0..=transitions.len().saturating_sub(6) {
             let c0 = transitions[i].1;
             let mut matched = 1;
-            for j in 1..7 {
-                if (transitions[i + j].1 - c0).abs() <= 4
-                    && (transitions[i + j].0 - (transitions[i].0 + (j as i32) * c0)).abs() <= 6
+            for j in 1..6 {
+                if (transitions[i + j].1 - c0).abs() <= 5
+                    && (transitions[i + j].0 - (transitions[i].0 + (j as i32) * c0)).abs() <= 8
                 {
                     matched += 1;
                 } else {
                     break;
                 }
             }
-            if matched >= 6 {
-                let bx = transitions[i].0;
+            if matched >= 5 {
+                let bx0 = transitions[i].0;
                 let cell = c0;
-                let ref_col = f.rgb(bx + 4, sy);
+                let ref_col = f.rgb(bx0 + cell / 4, sy);
                 let mut top_in_row = sy;
-                while top_in_row > f.y && rgb_dist(f.rgb(bx + 4, top_in_row - 1), ref_col) < 30 {
+                while top_in_row > f.y && rgb_dist(f.rgb(bx0 + cell / 4, top_in_row - 1), ref_col) < 34 {
                     top_in_row -= 1;
                 }
-                for row_idx in 0..8 {
-                    let candidate_y = top_in_row - row_idx * cell;
-                    if let Some(found) = verify_grid(f, bx, candidate_y, cell) {
-                        return Some(found);
+                for col_shift in 0..=2 {
+                    let bx = bx0 - col_shift * cell;
+                    for row_idx in 0..8 {
+                        let candidate_y = top_in_row - row_idx * cell;
+                        if let Some(found) = verify_grid(f, bx, candidate_y, cell) {
+                            return Some(refine_grid(f, found));
+                        }
                     }
                 }
             }
@@ -279,30 +353,59 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
             let cell_bg = median_rgb(&rim);
             let hl = is_yellow_hl(rim[1]) || is_yellow_hl(rim[2]);
 
+            let effective_bg = if hl { cell_bg } else { bg };
+
             let mut mask = [0.0f32; 256];
-            let mut lum_sum: i64 = 0;
+            let mut row_lum = [0i64; 256];
             let mut occ = 0;
             let mut core_occ = 0;
-            let mut min_y = 16i32;
-            let mut max_y = -1i32;
 
             for gy in 0..16 {
                 for gx in 0..16 {
                     let px = sx0 + (gx * inner) / 16 + (inner / 32);
                     let py = sy0 + (gy * inner) / 16 + (inner / 32);
                     let col = f.rgb(px, py);
-                    let d = rgb_dist(col, bg).min(rgb_dist(col, cell_bg));
+                    let d = rgb_dist(col, effective_bg);
                     let is_yellow = is_yellow_hl(col) && d < 160;
-                    if d > 48 && !is_yellow {
+                    let lum_px = (col[0] as i64 * 30 + col[1] as i64 * 59 + col[2] as i64 * 11) / 100;
+                    row_lum[gy as usize * 16 + gx as usize] = lum_px;
+                    if d > 44 && !is_yellow {
                         mask[gy as usize * 16 + gx as usize] = 1.0;
                         occ += 1;
                         if (3..13).contains(&gx) && (3..14).contains(&gy) {
                             core_occ += 1;
                         }
-                        if gy < min_y { min_y = gy; }
-                        if gy > max_y { max_y = gy; }
-                        let lum = (col[0] as i64 * 30 + col[1] as i64 * 59 + col[2] as i64 * 11) / 100;
-                        lum_sum += lum;
+                    }
+                }
+            }
+
+            // Fill horizontal spans inside piece outline (fixes hollow White pieces on Light squares)
+            let mut lum_sum: i64 = 0;
+            let mut filled_occ = 0;
+            let mut min_y = 16i32;
+            let mut max_y = -1i32;
+            for gy in 0..16 {
+                let mut left = None;
+                let mut right = None;
+                for gx in 0..16 {
+                    if mask[gy * 16 + gx] > 0.5 {
+                        if left.is_none() { left = Some(gx); }
+                        right = Some(gx);
+                    }
+                }
+                if let (Some(l), Some(r)) = (left, right) {
+                    if r > l && (r - l) <= 13 {
+                        for gx in l..=r {
+                            mask[gy * 16 + gx] = 1.0;
+                        }
+                    }
+                }
+                for gx in 0..16 {
+                    if mask[gy * 16 + gx] > 0.5 {
+                        filled_occ += 1;
+                        lum_sum += row_lum[gy * 16 + gx];
+                        if (gy as i32) < min_y { min_y = gy as i32; }
+                        if (gy as i32) > max_y { max_y = gy as i32; }
                     }
                 }
             }
@@ -318,8 +421,8 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
             };
             let base_w = row_sum(12, 16);
             // Ignore textured square noise & small centered legal-move dots
-            if occ >= 28 && core_occ >= 12 && height_frac >= 0.44 && base_w >= 0.07 {
-                let avg_lum = lum_sum / (occ as i64);
+            if occ >= 24 && core_occ >= 10 && filled_occ >= 28 && height_frac >= 0.44 && base_w >= 0.07 {
+                let avg_lum = lum_sum / (filled_occ as i64);
                 let color = if avg_lum >= 145 { Color::White } else { Color::Black };
                 let mut asym_sum = 0.0f32;
                 for y in 0..16 {
@@ -337,7 +440,7 @@ fn scan_cells(f: &ScreenFrame, b: &BoardRect) -> [CellFeatures; 64] {
                     mid_w: row_sum(8, 12),
                     base_w,
                     asym: asym_sum / 128.0,
-                    fill: occ as f32 / 256.0,
+                    fill: filled_occ as f32 / 256.0,
                 };
             } else {
                 out[idx].highlighted = hl;
@@ -361,21 +464,23 @@ fn piece_idx(p: Piece) -> usize {
 }
 
 fn classify_geometric(cf: &CellFeatures) -> PieceType {
-    // Pawns are distinctly shorter and narrower than bishops/queens/kings
-    if cf.height_frac <= 0.72 && cf.asym < 0.16 && cf.fill < 0.36 {
-        return PieceType::Pawn;
-    }
-    if cf.asym > 0.17 {
-        return PieceType::Knight;
-    }
-    if cf.top_w > 0.26 && cf.upper_w > 0.28 && cf.fill > 0.38 {
+    if cf.top_w >= 0.36 && cf.upper_w >= 0.40 && cf.fill >= 0.46 && (cf.upper_w - cf.top_w).abs() < 0.18 {
         return PieceType::Rook;
     }
-    if cf.height_frac >= 0.78 && cf.upper_w > 0.25 {
-        return if cf.fill > 0.40 { PieceType::Queen } else { PieceType::King };
+    if cf.mid_w <= 0.44 && cf.fill <= 0.44 && cf.top_w < 0.34 && cf.asym <= 0.22 {
+        return PieceType::Pawn;
     }
-    if cf.height_frac >= 0.70 && cf.top_w < 0.24 && cf.mid_w > cf.top_w {
+    if cf.asym > 0.19 {
+        return PieceType::Knight;
+    }
+    if cf.height_frac >= 0.78 && cf.upper_w >= 0.60 && cf.fill >= 0.60 {
+        return PieceType::Queen;
+    }
+    if cf.top_w < 0.36 && cf.mid_w >= 0.46 && cf.fill >= 0.45 {
         return PieceType::Bishop;
+    }
+    if cf.height_frac >= 0.78 && cf.top_w > 0.24 {
+        return if cf.fill >= 0.60 { PieceType::Queen } else { PieceType::King };
     }
     PieceType::Pawn
 }
@@ -696,13 +801,13 @@ mod tests {
             color: Some(Color::White),
             highlighted: false,
             mask_16: [0.0; 256],
-            height_frac: 0.8125,
-            top_w: 0.14,
-            upper_w: 0.24,
-            mid_w: 0.34,
-            base_w: 0.48,
-            asym: 0.05,
-            fill: 0.32,
+            height_frac: 1.00,
+            top_w: 0.27,
+            upper_w: 0.56,
+            mid_w: 0.62,
+            base_w: 0.70,
+            asym: 0.06,
+            fill: 0.54,
         };
         assert_eq!(classify_geometric(&bishop), PieceType::Bishop);
     }
