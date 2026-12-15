@@ -1184,11 +1184,14 @@ fn hit_test_buttons(hwnd: HWND, x: i32, y: i32) -> HoverTarget {
     unsafe { GetClientRect(hwnd, &mut rect); }
     let fw = (rect.right - rect.left) as f32;
     let fh = (rect.bottom - rect.top) as f32;
-    let st = app().lock().unwrap();
-    let sc = active_scale(&st.state, st.scale) as f32;
-    let (tab, picker_open, has_note) = {
+    let (sc, tab, picker_open, has_note) = {
         let st = app().lock().unwrap();
-        (st.state.active_tab.clone(), st.state.book_picker_open, !st.state.note.is_empty())
+        (
+            active_scale(&st.state, st.scale) as f32,
+            st.state.active_tab.clone(),
+            st.state.book_picker_open,
+            !st.state.note.is_empty(),
+        )
     };
 
     let btns = compute_buttons(fw, sc, fh, has_note);
@@ -1453,11 +1456,20 @@ unsafe extern "system" fn fab_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPARAM
             0
         }
         WM_MOUSEMOVE => {
-            let mut st = app().lock().unwrap();
-            if !st.fab_dragging {
-                if !st.fab_hover {
-                    st.fab_hover = true;
-                    drop(st);
+            let (dragging, need_hover_redraw) = {
+                let mut st = app().lock().unwrap();
+                if !st.fab_dragging {
+                    let changed = !st.fab_hover;
+                    if changed {
+                        st.fab_hover = true;
+                    }
+                    (false, changed)
+                } else {
+                    (true, false)
+                }
+            };
+            if !dragging {
+                if need_hover_redraw {
                     let mut tme = TRACKMOUSEEVENT {
                         cbSize: std::mem::size_of::<TRACKMOUSEEVENT>() as u32,
                         dwFlags: TME_LEAVE,
