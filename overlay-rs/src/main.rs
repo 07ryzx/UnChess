@@ -5,7 +5,6 @@ mod engine;
 mod http;
 mod json;
 mod model;
-mod vision;
 mod win32;
 
 use std::ffi::c_void;
@@ -191,8 +190,25 @@ struct AppState {
 
 unsafe impl Send for AppState {}
 
+#[derive(Clone, Copy)]
+struct BoardRect {
+    x: i32,
+    y: i32,
+    cell: i32,
+}
+
+fn sq_to_screen_center(sq: u8, b: &BoardRect, flipped: bool) -> (f64, f64) {
+    let f = (sq % 8) as i32;
+    let r = (sq / 8) as i32;
+    let col = if flipped { 7 - f } else { f };
+    let row = if flipped { r } else { 7 - r };
+    let cx = b.x as f64 + (col as f64 + 0.5) * (b.cell as f64);
+    let cy = b.y as f64 + (row as f64 + 0.5) * (b.cell as f64);
+    (cx, cy)
+}
+
 struct ExtDomState {
-    rect: vision::BoardRect,
+    rect: BoardRect,
     board: engine::Board,
     my_color: engine::Color,
     last_move: Option<engine::Move>,
@@ -1633,7 +1649,7 @@ fn handle_http_post(body: &str) -> Option<String> {
                 let last_move = root.get("lastMove").and_then(|v| v.as_str()).and_then(engine::parse_uci);
                 let coach_blocked = root.get("coachBlocked").and_then(|v| v.as_bool()).unwrap_or(false);
                 if cell >= 24 {
-                    let rect = vision::BoardRect { x, y, cell, light: [238, 238, 210], dark: [118, 150, 86] };
+                    let rect = BoardRect { x, y, cell };
                     *ext_dom().lock().unwrap() = Some(ExtDomState {
                         rect,
                         board,
@@ -1729,7 +1745,6 @@ fn classify_standalone(loss: f64, gap: f64, is_top: bool, is_sac: bool, is_mate:
 }
 
 fn standalone_loop() {
-    let mut tracker = vision::VisionTracker::new();
     let mut prev_board: Option<engine::Board> = None;
     let mut prev_lines: Vec<engine::EngineLine> = Vec::new();
     let mut prev_class_lines: Vec<engine::EngineLine> = Vec::new();
@@ -1774,7 +1789,10 @@ fn standalone_loop() {
 
         let last_dom = LAST_DOM_POST.load(Ordering::Relaxed);
         let dom_active = last_dom != 0 && now.saturating_sub(last_dom) < 5000;
-        let (rect, board, my_color, played_mv, changed) = if dom_active {
+        if !dom_active {
+            continue;
+        }
+        let (rect, board, my_color, played_mv, changed) = {
             let guard = ext_dom().lock().unwrap();
             let Some(ref d) = *guard else { continue; };
             if d.coach_blocked {
@@ -1800,11 +1818,6 @@ fn standalone_loop() {
                 }
             }
             (d.rect, d.board.clone(), d.my_color, pmv, ch)
-        } else {
-            let Some(v) = tracker.update() else {
-                continue;
-            };
-            v
         };
 
         LAST_POST.store(now, Ordering::Relaxed);
@@ -1851,7 +1864,7 @@ fn standalone_loop() {
                     let is_sac = board.is_attacked(mv.to, board.turn) && m_val >= 3 && m_val > c_val;
                     let (key, sym, col) = classify_standalone(loss, gap, is_top, is_sac, best.mate.is_some(), best.win);
                     win_losses.push(loss);
-                    let (cx, cy) = vision::sq_to_screen_center(mv.to, &rect, flipped);
+                    let (cx, cy) = sq_to_screen_center(mv.to, &rect, flipped);
                     badge_update = Some(model::MoveBadge {
                         active: true,
                         x: (cx + rect.cell as f64 * 0.34) / scale,
@@ -2014,8 +2027,8 @@ fn standalone_loop() {
         let mut arrows = Vec::new();
         if active_turn && show_arrows {
             for (i, line) in lines.iter().take(max_show).enumerate() {
-                let (fx, fy) = vision::sq_to_screen_center(line.mv.from, &rect, flipped);
-                let (tx, ty) = vision::sq_to_screen_center(line.mv.to, &rect, flipped);
+                let (fx, fy) = sq_to_screen_center(line.mv.from, &rect, flipped);
+                let (tx, ty) = sq_to_screen_center(line.mv.to, &rect, flipped);
                 let dx = tx - fx;
                 let dy = ty - fy;
                 let len = (dx * dx + dy * dy).sqrt();
@@ -2235,7 +2248,7 @@ fn main() {
             });
 
         let _ = std::thread::Builder::new()
-            .name("vision".into())
+            .name("engine".into())
             .stack_size(8 * 1024 * 1024)
             .spawn(|| {
                 loop {

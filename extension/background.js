@@ -1,6 +1,7 @@
 const ENDPOINT = "http://127.0.0.1:47821/unchess-local/dom";
+const api = typeof browser !== "undefined" ? browser : chrome;
 
-chrome.runtime.onMessage.addListener((msg) => {
+api.runtime.onMessage.addListener((msg) => {
   if (!msg || msg.kind !== "dom_sync") return;
   fetch(ENDPOINT, {
     method: "POST",

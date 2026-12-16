@@ -4,6 +4,7 @@
   const PIECE_RE = /^([wb])([pnbrqk])$/;
   const SQ_RE = /^square-([1-8])([1-8])$/;
   const FILES = "abcdefgh";
+  const api = typeof browser !== "undefined" ? browser : chrome;
 
   let lastPayload = "";
   let lastSentAt = 0;
@@ -108,10 +109,14 @@
     }
 
     const dpr = window.devicePixelRatio || 1;
-    const sidePad = Math.max(0, Math.round((window.outerWidth - window.innerWidth) / 2));
-    const topChrome = Math.max(0, window.outerHeight - window.innerHeight - sidePad);
-    const sx = (window.screenX + sidePad + rect.left) * dpr;
-    const sy = (window.screenY + topChrome + rect.top) * dpr;
+    const vpX = typeof window.mozInnerScreenX === "number"
+      ? window.mozInnerScreenX
+      : window.screenX + Math.max(0, Math.round((window.outerWidth - window.innerWidth) / 2));
+    const vpY = typeof window.mozInnerScreenY === "number"
+      ? window.mozInnerScreenY
+      : window.screenY + Math.max(0, window.outerHeight - window.innerHeight - Math.max(0, Math.round((window.outerWidth - window.innerWidth) / 2)));
+    const sx = (vpX + rect.left) * dpr;
+    const sy = (vpY + rect.top) * dpr;
     const cell = (rect.width / 8) * dpr;
 
     return {
@@ -135,7 +140,7 @@
       if (key !== lastPayload || now - lastSentAt > 1200) {
         lastPayload = key;
         lastSentAt = now;
-        chrome.runtime.sendMessage(state);
+        api.runtime.sendMessage(state);
       }
     } catch (_) {}
   }
