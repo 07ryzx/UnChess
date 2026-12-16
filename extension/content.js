@@ -71,9 +71,17 @@
     }
     if (count < 2) return null;
 
-    // Infer turn & lastMove from highlights and clocks without mutating DOM
+    // Infer turn & lastMove: prefer clocks first (100% authoritative), then 2-square highlight
     let turn = null;
     let lastMove = null;
+    const botClockTurn = document.querySelector(".clock-bottom.clock-player-turn");
+    const topClockTurn = document.querySelector(".clock-top.clock-player-turn");
+    if (botClockTurn) {
+      turn = myColor;
+    } else if (topClockTurn) {
+      turn = myColor === "w" ? "b" : "w";
+    }
+
     const hls = boardEl.querySelectorAll(".highlight");
     const hlSquares = [];
     for (let i = 0; i < hls.length; i++) {
@@ -90,19 +98,17 @@
 
     const occupiedHl = hlSquares.filter((s) => s.p !== null);
     const emptyHl = hlSquares.filter((s) => s.p === null);
-    if (occupiedHl.length === 1) {
+    // Only treat highlights as a completed move when there are 2 squares (1 empty origin + 1 occupied dest)
+    if (occupiedHl.length === 1 && emptyHl.length === 1) {
       const movedIsWhite = occupiedHl[0].p === occupiedHl[0].p.toUpperCase();
-      turn = movedIsWhite ? "b" : "w";
-      if (emptyHl.length === 1) {
-        lastMove = sqToAlgebraic(emptyHl[0].f, emptyHl[0].r) + sqToAlgebraic(occupiedHl[0].f, occupiedHl[0].r);
-      }
+      if (!turn) turn = movedIsWhite ? "b" : "w";
+      lastMove = sqToAlgebraic(emptyHl[0].f, emptyHl[0].r) + sqToAlgebraic(occupiedHl[0].f, occupiedHl[0].r);
     }
 
     if (!turn) {
-      if (document.querySelector(".clock-bottom.clock-player-turn")) {
-        turn = myColor;
-      } else if (document.querySelector(".clock-top.clock-player-turn")) {
-        turn = myColor === "w" ? "b" : "w";
+      const moves = document.querySelectorAll("wc-simple-move-list .node, .move-list .node, .main-line-row .node");
+      if (moves.length > 0) {
+        turn = moves.length % 2 === 1 ? "b" : "w";
       } else {
         turn = "w";
       }

@@ -1725,19 +1725,19 @@ fn handle_http_post(body: &str) -> Option<String> {
 }
 
 fn classify_standalone(loss: f64, gap: f64, is_top: bool, is_sac: bool, is_mate: bool, best_win: f64) -> (&'static str, &'static str, u32) {
-    if is_sac && (is_top || loss <= 1.2) && best_win < 82.0 && gap >= 12.0 {
+    if is_sac && (is_top || loss <= 1.0) && best_win < 80.0 && gap >= 12.0 {
         ("brilliant", "!!", 0x1BACA6)
-    } else if is_top && ((gap >= 16.0 && best_win < 88.0) || is_mate) {
+    } else if is_top && ((gap >= 15.0 && best_win < 88.0) || is_mate) {
         ("great", "!", 0x5C8BB0)
-    } else if is_top || loss <= 1.2 {
+    } else if is_top || loss <= 0.5 {
         ("best", "\u{2605}", 0x81B64C)
-    } else if loss <= 3.5 {
+    } else if loss <= 2.0 {
         ("excellent", "\u{2713}", 0x96BC4B)
-    } else if loss <= 7.0 {
+    } else if loss <= 5.0 {
         ("good", "\u{2713}", 0x96AF8B)
-    } else if loss <= 14.0 {
+    } else if loss <= 10.0 {
         ("inaccuracy", "?!", 0xF7C631)
-    } else if loss <= 25.0 {
+    } else if loss <= 20.0 {
         ("mistake", "?", 0xE6912C)
     } else {
         ("blunder", "??", 0xCA3431)
@@ -1848,7 +1848,7 @@ fn standalone_loop() {
                     let loss = if let Some(p) = played {
                         (best.win - p.win).max(0.0)
                     } else {
-                        let opp_lines = engine::search_multipv(&board, 6, 280, 1);
+                        let opp_lines = engine::search_multipv(&board, 5, 220, 1);
                         let after_win = opp_lines.first().map(|l| 100.0 - l.win).unwrap_or(best.win);
                         (best.win - after_win).max(0.0)
                     };
@@ -1952,7 +1952,16 @@ fn standalone_loop() {
                 _ => 2.5,
             };
             let best_win = lines[0].win;
-            let pick = ((now / 17) as usize) % lines.len();
+            let mut pos_hash: u64 = 0xcbf29ce484222325;
+            for (idx, cell) in board.sq.iter().enumerate() {
+                let v = match cell {
+                    None => 0u64,
+                    Some(p) => (idx as u64) * 31 + (p.kind as u64 + 1) + if p.color == engine::Color::Black { 16 } else { 0 },
+                };
+                pos_hash ^= v;
+                pos_hash = pos_hash.wrapping_mul(0x100000001b3);
+            }
+            let pick = (pos_hash as usize) % lines.len();
             if pick > 0 && (best_win - lines[pick].win) <= tol {
                 lines.swap(0, pick);
                 for (i, l) in lines.iter_mut().enumerate() {
