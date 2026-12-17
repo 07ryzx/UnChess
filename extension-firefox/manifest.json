@@ -5,7 +5,8 @@
   "description": "Read-only isolated-world board reader for UnChessOverlay (Firefox / Zen)",
   "permissions": [
     "*://*.chess.com/*",
-    "http://127.0.0.1:47821/*"
+    "http://127.0.0.1:47821/*",
+    "http://localhost:47821/*"
   ],
   "background": {
     "scripts": ["background.js"]

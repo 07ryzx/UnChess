@@ -1,15 +1,24 @@
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::Arc;
+use std::time::Duration;
 
 pub fn serve<F>(port: u16, token: &str, handler: F) -> std::io::Result<()>
 where
     F: Fn(&str) -> Option<String> + Send + Sync + 'static,
 {
     let listener = TcpListener::bind(("127.0.0.1", port))?;
-    let expect = format!("/{token}/");
+    let expect = Arc::new(format!("/{token}/"));
+    let handler = Arc::new(handler);
 
     for stream in listener.incoming().flatten() {
-        handle_client(stream, &expect, &handler);
+        let expect = Arc::clone(&expect);
+        let handler = Arc::clone(&handler);
+        std::thread::spawn(move || {
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(1200)));
+            let _ = stream.set_write_timeout(Some(Duration::from_millis(1200)));
+            handle_client(stream, &expect, &*handler);
+        });
     }
     Ok(())
 }

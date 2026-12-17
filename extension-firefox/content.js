@@ -8,6 +8,36 @@
 
   let lastPayload = "";
   let lastSentAt = 0;
+  let port = null;
+
+  function ensurePort() {
+    if (port) return port;
+    try {
+      port = api.runtime.connect({ name: "unchess" });
+      port.onDisconnect.addListener(() => {
+        port = null;
+      });
+    } catch (_) {
+      port = null;
+    }
+    return port;
+  }
+
+  function pushState(state) {
+    const p = ensurePort();
+    if (p) {
+      try {
+        p.postMessage(state);
+        return;
+      } catch (_) {
+        port = null;
+      }
+    }
+    try {
+      const res = api.runtime.sendMessage(state);
+      if (res && typeof res.catch === "function") res.catch(() => {});
+    } catch (_) {}
+  }
 
   function sqToAlgebraic(f, r) {
     return FILES[f - 1] + String(r);
@@ -166,8 +196,7 @@
       if (key !== lastPayload || now - lastSentAt > 1200) {
         lastPayload = key;
         lastSentAt = now;
-        const res = api.runtime.sendMessage(state);
-        if (res && typeof res.catch === "function") res.catch(() => {});
+        pushState(state);
       }
     } catch (_) {}
   }
