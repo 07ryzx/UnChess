@@ -2,7 +2,7 @@
 
 Native Windows chess overlay (`app/` → `UnChess.exe`) paired with a **read-only, isolated-world DOM reader** (`ext/` & `ext-ff/`). Zero page-DOM mutations, zero Vision AI.
 
-Made by **7ryzx**
+Made by **[7ryzx](https://github.com/07ryzx)**
 
 ## Architecture
 
