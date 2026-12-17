@@ -1,4 +1,4 @@
-overlay-rs/target/
+app/target/
 *.exe
 *.zip
 *.xpi

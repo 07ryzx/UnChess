@@ -1,34 +1,31 @@
 # UnChess
 
-Native Windows chess overlay powered by a built-in Rust chess engine and a **read-only, isolated-world DOM reader** (`extension/`). Uses zero Vision AI and zero screen capture.
+Native Windows chess overlay (`app/` → `UnChess.exe`) paired with a **read-only, isolated-world DOM reader** (`ext/` & `ext-ff/`). Zero page-DOM mutations, zero Vision AI.
 
 Made by **7ryzx**
 
-## Architecture (Hidden from Chess.com)
+## Architecture
 
-- **Native Capture-Hidden Overlay (`UnChessOverlay.exe`)**: Renders arrows, move classification badges, and the 3-tab `Home` / `Chess` / `Cheats` UI in native `WS_EX_NOACTIVATE` windows protected with `WDA_EXCLUDEFROMCAPTURE` (invisible to screenshots, Discord screenshare, and OBS). Never steals browser focus.
-- **Read-Only Isolated-World Reader (`extension/`)**:
-  - Runs strictly in the browser's `ISOLATED` content-script world with **zero DOM mutations**, **zero injected `<script>` tags**, **zero `window` hooks**, and **zero `web_accessible_resources`**.
-  - Background worker forwards the board FEN, orientation, and last move to `127.0.0.1:47821` so Chess.com page scripts and tab network monitors cannot observe it.
-- **Engine, Book & Humanization**: Built-in Rust alpha-beta engine, 60 curated openings (20 Gambits, 20 Defenses, 20 Strategies), Human Elo presets (`100`–`2000`), position-adaptive pacing, and real-time move classification.
+- **Native Overlay (`app/` → `UnChess.exe`)**:
+  - Clean modular Rust codebase (`main.rs`, `ui.rs`, `chess.rs`, `openings.rs`, `win.rs`).
+  - `WDA_EXCLUDEFROMCAPTURE` (`0x11`) hides arrows, badges, panel, and floating `♞` button from screenshots, Discord screenshare, and OBS.
+  - `WS_EX_NOACTIVATE` + `MA_NOACTIVATE` + `DWMNCRP_DISABLED` (zero focus stealing, zero window shadows).
+  - Built-in Rust alpha-beta engine, 60 openings (20 Gambits, 20 Defenses, 20 Strategies), Human Elo presets (`100`–`2000`), adaptive pacing, and real-time move classification.
+- **Stealth Read-Only Reader (`ext/` for Chromium/Helium, `ext-ff/` for Firefox/Zen)**:
+  - Runs in the `ISOLATED` content-script world with zero DOM writes, zero `<script>` injection, and zero `web_accessible_resources`.
+  - Connects to `UnChess.exe` via Chromium Native Messaging (`com.unchess.host`) with local HTTP fallback.
 
-## Build from Source
-
-Requires [Rust](https://rustup.rs/) (`x86_64-pc-windows-msvc`).
+## Build
 
 ```powershell
-cargo build --release --manifest-path overlay-rs\Cargo.toml
+cargo build --release --manifest-path app\Cargo.toml
 ```
 
-Binary output:
-
-```text
-overlay-rs\target\release\UnChessOverlay.exe
-```
+Output: `app\target\release\UnChess.exe`
 
 ## Run
 
-1. Launch `UnChessOverlay.exe`.
-2. Load the reader extension in your browser:
-   - **Zen / Firefox**: `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `extension-firefox\manifest.json`.
-   - **Chrome / Edge / Brave**: `chrome://extensions` → **Developer mode** → **Load unpacked** → select `extension\`.
+1. Launch `UnChess.exe` (automatically registers `com.unchess.host` for Chromium/Helium/Chrome/Brave/Edge).
+2. Load the extension in your browser:
+   - **Helium / Chrome / Edge / Brave**: `chrome://extensions` → **Developer mode** → **Load unpacked** → select `ext\`.
+   - **Zen / Firefox**: `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `ext-ff\manifest.json`.

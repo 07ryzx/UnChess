@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "UnChess Reader",
-  "version": "1.1.0",
-  "description": "Read-only isolated-world board reader for UnChessOverlay",
+  "version": "2.0.0",
+  "description": "Read-only isolated-world board reader for UnChess",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzbH2LkhqwHKG4HZDcryyKuluk1eZNQKycGv05VxESqstclgw5t91EN6scWFYF8S9G7bSmC09RWNjOIxZeR26U7vZuA/rKG2zo/cJqLYrNm1u4BCNYNCvw9T46sD31pAMnMyPfspRRIcZSNReAN4UoRgPranTJpBNgov51E9uKEL7Gy4FJS6GXhFmWtU4gXqV5wfKlcNd4F+xuqRQXLPUvb0eOETjVOXPIPKthmZr9cLtRun6i/f+GhnpkHd+A4fMnAEaLFw0cFqgQwRWYeRKpqnuv9ANsQ2LfIRS78EbIzOW1AwvLqYbO4vLA1egbSUlaefOSgRIjf3toBkkakeh+QIDAQAB",
   "permissions": [
     "nativeMessaging"

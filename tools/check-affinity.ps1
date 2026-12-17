@@ -14,7 +14,8 @@ public class Aff {
   public delegate bool EnumProc(IntPtr h, IntPtr p);
 }
 "@
-$target = Get-Process UnChessOverlay -ErrorAction SilentlyContinue | Select-Object -First 1
+$target = Get-Process UnChess -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $target) { $target = Get-Process UnChessOverlay -ErrorAction SilentlyContinue | Select-Object -First 1 }
 if (-not $target) { "OVERLAY_NOT_RUNNING"; exit 1 }
 $targetPid = [uint32]$target.Id
 $script:found = @()
