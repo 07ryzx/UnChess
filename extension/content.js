@@ -41,7 +41,10 @@
     const myColor = boardEl.classList.contains("flipped") ? "b" : "w";
     const grid = new Array(64).fill(null);
 
-    const pieces = boardEl.querySelectorAll(".piece");
+    const root = (boardEl.querySelectorAll(".piece").length > 0 || !boardEl.shadowRoot)
+      ? boardEl
+      : boardEl.shadowRoot;
+    const pieces = root.querySelectorAll(".piece");
     for (let i = 0; i < pieces.length; i++) {
       const cls = pieces[i].classList;
       let pChar = null;
@@ -99,7 +102,7 @@
       turn = myColor === "w" ? "b" : "w";
     }
 
-    const hls = boardEl.querySelectorAll(".highlight");
+    const hls = root.querySelectorAll(".highlight");
     const hlSquares = [];
     for (let i = 0; i < hls.length; i++) {
       const cls = hls[i].classList;
@@ -163,7 +166,8 @@
       if (key !== lastPayload || now - lastSentAt > 1200) {
         lastPayload = key;
         lastSentAt = now;
-        api.runtime.sendMessage(state);
+        const res = api.runtime.sendMessage(state);
+        if (res && typeof res.catch === "function") res.catch(() => {});
       }
     } catch (_) {}
   }

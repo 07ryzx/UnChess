@@ -88,6 +88,7 @@ fn respond(stream: &mut TcpStream, code: u16, status: &str, body: Option<&str>) 
     let mut head = format!(
         "HTTP/1.1 {code} {status}\r\n\
          Access-Control-Allow-Origin: *\r\n\
+         Access-Control-Allow-Private-Network: true\r\n\
          Access-Control-Allow-Methods: POST, OPTIONS\r\n\
          Access-Control-Allow-Headers: content-type\r\n"
     );

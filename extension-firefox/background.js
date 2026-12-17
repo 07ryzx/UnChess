@@ -5,7 +5,7 @@ api.runtime.onMessage.addListener((msg) => {
   if (!msg || msg.kind !== "dom_sync") return;
   fetch(ENDPOINT, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "text/plain" },
     body: JSON.stringify(msg),
   }).catch(() => {});
 });

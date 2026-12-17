@@ -434,7 +434,7 @@ pub fn is_browser_foreground(own_windows: &[HWND]) -> bool {
         matches!(
             exe,
             "firefox.exe" | "zen.exe" | "librewolf.exe" | "floorp.exe" | "waterfox.exe"
-                | "chrome.exe" | "msedge.exe" | "brave.exe" | "opera.exe" | "vivaldi.exe"
+                | "chrome.exe" | "helium.exe" | "chromium.exe" | "msedge.exe" | "brave.exe" | "opera.exe" | "vivaldi.exe"
         )
     }
 }
