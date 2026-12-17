@@ -14,16 +14,16 @@ public class Aff {
   public delegate bool EnumProc(IntPtr h, IntPtr p);
 }
 "@
-$target = Get-Process UnChess -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $target) { $target = Get-Process UnChessOverlay -ErrorAction SilentlyContinue | Select-Object -First 1 }
-if (-not $target) { "OVERLAY_NOT_RUNNING"; exit 1 }
-$targetPid = [uint32]$target.Id
+$targets = Get-Process UnChess -ErrorAction SilentlyContinue
+if (-not $targets) { $targets = Get-Process UnChessOverlay -ErrorAction SilentlyContinue }
+if (-not $targets) { "OVERLAY_NOT_RUNNING"; exit 1 }
+$pids = [uint32[]]@($targets | ForEach-Object { [uint32]$_.Id })
 $script:found = @()
 $cb = {
   param($h, $p)
   $procId = 0
   [Aff]::GetWindowThreadProcessId($h, [ref]$procId) | Out-Null
-  if ($procId -eq $targetPid) {
+  if ($pids -contains $procId) {
     $cls = New-Object System.Text.StringBuilder 256
     [Aff]::GetClassNameW($h, $cls, 256) | Out-Null
     $aff = 0
