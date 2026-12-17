@@ -73,13 +73,17 @@ where
         return;
     }
 
-    if head.starts_with("POST ") {
+    if head.starts_with("POST ") || head.starts_with("GET ") {
         let authorized = head
             .find('/')
             .map(|i| head[i..].starts_with(expect))
             .unwrap_or(false);
         if authorized {
-            let reply = handler(&body);
+            let reply = if head.starts_with("GET ") {
+                handler("__GET_STATUS__")
+            } else {
+                handler(&body)
+            };
             if let Some(ref json) = reply {
                 respond(&mut stream, 200, "OK", Some(json));
             } else {

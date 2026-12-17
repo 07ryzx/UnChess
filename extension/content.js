@@ -43,22 +43,45 @@
     return FILES[f - 1] + String(r);
   }
 
+  function getPieces(el) {
+    if (!el) return [];
+    let p = el.querySelectorAll(".piece");
+    if (p.length > 0) return p;
+    if (el.shadowRoot) {
+      p = el.shadowRoot.querySelectorAll(".piece");
+      if (p.length > 0) return p;
+    }
+    const inner = el.querySelector("wc-chess-board, chess-board");
+    if (inner && inner.shadowRoot) {
+      p = inner.shadowRoot.querySelectorAll(".piece");
+      if (p.length > 0) return p;
+    }
+    return [];
+  }
+
   function findMainBoard() {
     const candidates = document.querySelectorAll("wc-chess-board, chess-board, .board");
-    let best = null;
-    let bestArea = 0;
+    let bestWithPieces = null;
+    let bestPieceArea = 0;
+    let bestAny = null;
+    let bestAnyArea = 0;
     for (let i = 0; i < candidates.length; i++) {
       const el = candidates[i];
       const r = el.getBoundingClientRect();
       if (r.width >= 120 && r.height >= 120) {
         const area = r.width * r.height;
-        if (area > bestArea) {
-          bestArea = area;
-          best = el;
+        const pLen = getPieces(el).length;
+        if (pLen >= 2 && area > bestPieceArea) {
+          bestPieceArea = area;
+          bestWithPieces = el;
+        }
+        if (area > bestAnyArea) {
+          bestAnyArea = area;
+          bestAny = el;
         }
       }
     }
-    return best;
+    return bestWithPieces || bestAny;
   }
 
   function readBoard() {
@@ -71,10 +94,10 @@
     const myColor = boardEl.classList.contains("flipped") ? "b" : "w";
     const grid = new Array(64).fill(null);
 
+    const pieces = getPieces(boardEl);
     const root = (boardEl.querySelectorAll(".piece").length > 0 || !boardEl.shadowRoot)
       ? boardEl
       : boardEl.shadowRoot;
-    const pieces = root.querySelectorAll(".piece");
     for (let i = 0; i < pieces.length; i++) {
       const cls = pieces[i].classList;
       let pChar = null;
@@ -195,7 +218,7 @@
         if (now - lastSentAt > 1200) {
           lastSentAt = now;
           const b = findMainBoard();
-          const pCount = b ? ((b.querySelectorAll(".piece").length || (b.shadowRoot ? b.shadowRoot.querySelectorAll(".piece").length : 0))) : 0;
+          const pCount = getPieces(b).length;
           pushState({ kind: "dom_diag", hasBoard: !!b, piecesCount: pCount, path: location.pathname });
         }
         return;

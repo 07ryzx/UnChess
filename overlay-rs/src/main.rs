@@ -1635,6 +1635,23 @@ unsafe extern "system" fn arrows_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
 }
 
 fn handle_http_post(body: &str) -> Option<String> {
+    if body == "__GET_STATUS__" {
+        let now = unsafe { GetTickCount64() };
+        let last_dom = LAST_DOM_POST.load(Ordering::Relaxed);
+        let dom_age = if last_dom == 0 { -1i64 } else { now.saturating_sub(last_dom) as i64 };
+        let st = app().lock().unwrap();
+        let out = format!(
+            "{{\"dom_age_ms\":{},\"visible\":{},\"browser_fg\":{},\"fen\":\"{}\",\"rows\":{},\"arrows\":{},\"status\":\"{}\"}}",
+            dom_age,
+            st.state.visible,
+            st.browser_fg,
+            st.state.current_fen,
+            st.state.rows.len(),
+            st.state.arrows.len(),
+            st.state.status_text.replace('"', "'")
+        );
+        return Some(out);
+    }
     if let Some(root) = json::parse(body) {
         if root.get("kind").and_then(|v| v.as_str()) == Some("dom_sync") {
             let fen = root.get("fen").and_then(|v| v.as_str()).unwrap_or("");
