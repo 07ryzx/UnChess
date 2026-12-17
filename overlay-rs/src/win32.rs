@@ -272,6 +272,30 @@ extern "system" {
     pub fn QueryFullProcessImageNameW(hProcess: HANDLE, dwFlags: DWORD, lpExeName: *mut u16, lpdwSize: *mut DWORD) -> BOOL;
 }
 
+#[link(name = "advapi32")]
+extern "system" {
+    pub fn RegCreateKeyExW(
+        hKey: *mut c_void,
+        lpSubKey: *const u16,
+        Reserved: DWORD,
+        lpClass: *mut u16,
+        dwOptions: DWORD,
+        samDesired: DWORD,
+        lpSecurityAttributes: *const c_void,
+        phkResult: *mut *mut c_void,
+        lpdwDisposition: *mut DWORD,
+    ) -> i32;
+    pub fn RegSetValueExW(
+        hKey: *mut c_void,
+        lpValueName: *const u16,
+        Reserved: DWORD,
+        dwType: DWORD,
+        lpData: *const u8,
+        cbData: DWORD,
+    ) -> i32;
+    pub fn RegCloseKey(hKey: *mut c_void) -> i32;
+}
+
 #[link(name = "dwmapi")]
 extern "system" {
     pub fn DwmSetWindowAttribute(hwnd: HWND, dwAttribute: DWORD, pvAttribute: *const c_void, cbAttribute: DWORD) -> i32;

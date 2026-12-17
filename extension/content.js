@@ -190,9 +190,17 @@
   function tick() {
     try {
       const state = readBoard();
-      if (!state) return;
-      const key = `${state.fen}|${state.myColor}|${state.x}|${state.y}|${state.cell}|${state.coachBlocked}`;
       const now = Date.now();
+      if (!state) {
+        if (now - lastSentAt > 1200) {
+          lastSentAt = now;
+          const b = findMainBoard();
+          const pCount = b ? ((b.querySelectorAll(".piece").length || (b.shadowRoot ? b.shadowRoot.querySelectorAll(".piece").length : 0))) : 0;
+          pushState({ kind: "dom_diag", hasBoard: !!b, piecesCount: pCount, path: location.pathname });
+        }
+        return;
+      }
+      const key = `${state.fen}|${state.myColor}|${state.x}|${state.y}|${state.cell}|${state.coachBlocked}`;
       if (key !== lastPayload || now - lastSentAt > 1200) {
         lastPayload = key;
         lastSentAt = now;

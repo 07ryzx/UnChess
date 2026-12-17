@@ -1667,6 +1667,27 @@ fn handle_http_post(body: &str) -> Option<String> {
             }
             return None;
         }
+        if root.get("kind").and_then(|v| v.as_str()) == Some("dom_diag") {
+            let has_board = root.get("hasBoard").and_then(|v| v.as_bool()).unwrap_or(false);
+            let pcount = root.get("piecesCount").and_then(|v| v.as_f64()).unwrap_or(0.0) as i32;
+            let msg = if !has_board {
+                "Chess.com connected \u{2014} open a game".to_string()
+            } else {
+                format!("Board detected ({pcount} pieces) \u{2014} waiting\u{2026}")
+            };
+            let arrows_hwnd = {
+                let mut st = app().lock().unwrap();
+                if st.state.rows.is_empty() && st.state.status_text != msg {
+                    st.state.status_text = msg;
+                    st.state.revision = st.state.revision.wrapping_add(1);
+                }
+                st.arrows_hwnd
+            };
+            if !arrows_hwnd.is_null() {
+                unsafe { PostMessageW(arrows_hwnd, WM_APP + 1, 0, 0); }
+            }
+            return Some("{\"ok\":true}".into());
+        }
     }
 
     let mut events = Vec::<String>::new();
@@ -2136,7 +2157,75 @@ fn standalone_loop() {
     }
 }
 
+fn native_host_loop() {
+    use std::io::{Read, Write};
+    let mut stdin = std::io::stdin().lock();
+    let mut len_buf = [0u8; 4];
+    loop {
+        if stdin.read_exact(&mut len_buf).is_err() {
+            break;
+        }
+        let len = u32::from_le_bytes(len_buf) as usize;
+        if len == 0 || len > 1024 * 1024 {
+            break;
+        }
+        let mut msg = vec![0u8; len];
+        if stdin.read_exact(&mut msg).is_err() {
+            break;
+        }
+        if let Ok(mut sock) = std::net::TcpStream::connect(("127.0.0.1", PORT)) {
+            let _ = sock.set_write_timeout(Some(std::time::Duration::from_millis(800)));
+            let req = format!(
+                "POST /{TOKEN}/dom HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                msg.len()
+            );
+            let _ = sock.write_all(req.as_bytes());
+            let _ = sock.write_all(&msg);
+        }
+    }
+}
+
+fn register_native_host() {
+    let Ok(exe) = std::env::current_exe() else { return; };
+    let Ok(local) = std::env::var("LOCALAPPDATA") else { return; };
+    let dir = std::path::PathBuf::from(local).join("UnChess");
+    let _ = std::fs::create_dir_all(&dir);
+    let manifest_path = dir.join("com.unchess.host.json");
+    let exe_esc = exe.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+    let json = format!(
+        "{{\n  \"name\": \"com.unchess.host\",\n  \"description\": \"UnChess Native Bridge\",\n  \"path\": \"{exe_esc}\",\n  \"type\": \"stdio\",\n  \"allowed_origins\": [\"chrome-extension://acjimjgicjhodpccndppppppbhonhloj/\"]\n}}\n"
+    );
+    let _ = std::fs::write(&manifest_path, json);
+    let mstr = manifest_path.to_string_lossy().to_string();
+    let mw = wide(&mstr);
+    const HKEY_CURRENT_USER: *mut c_void = 0x80000001u32 as usize as *mut c_void;
+    const KEY_WRITE: u32 = 0x20006;
+    const REG_SZ: u32 = 1;
+    for sub in [
+        "Software\\Chromium\\NativeMessagingHosts\\com.unchess.host",
+        "Software\\Google\\Chrome\\NativeMessagingHosts\\com.unchess.host",
+        "Software\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\com.unchess.host",
+        "Software\\Microsoft\\Edge\\NativeMessagingHosts\\com.unchess.host",
+    ] {
+        let sub_w = wide(sub);
+        let mut hkey: *mut c_void = null_mut();
+        unsafe {
+            if RegCreateKeyExW(HKEY_CURRENT_USER, sub_w.as_ptr(), 0, null_mut(), 0, KEY_WRITE, null_mut(), &mut hkey, null_mut()) == 0 {
+                let _ = RegSetValueExW(hkey, null_mut(), 0, REG_SZ, mw.as_ptr() as *const u8, (mw.len() * 2) as u32);
+                RegCloseKey(hkey);
+            }
+        }
+    }
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    if args.iter().any(|a| a == "--native-host" || a.starts_with("chrome-extension://")) {
+        native_host_loop();
+        return;
+    }
+    register_native_host();
+
     unsafe {
         let mtx_name = wide("UnChessOverlaySingleInstance");
         let mtx = CreateMutexW(null_mut(), 1, mtx_name.as_ptr());
@@ -2147,7 +2236,6 @@ fn main() {
             return;
         }
 
-        let args: Vec<String> = std::env::args().collect();
         let quiet = args.iter().any(|a| a == "--quiet");
         CAPTURE_VISIBLE.store(args.iter().any(|a| a == "--capture-visible"), Ordering::Relaxed);
 
