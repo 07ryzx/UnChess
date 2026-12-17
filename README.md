@@ -29,6 +29,6 @@ overlay-rs\target\release\UnChessOverlay.exe
 ## Run
 
 1. Launch `UnChessOverlay.exe`.
-2. Load the `extension\` folder in your browser:
+2. Load the reader extension in your browser:
+   - **Zen / Firefox**: `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `extension-firefox\manifest.json`.
    - **Chrome / Edge / Brave**: `chrome://extensions` → **Developer mode** → **Load unpacked** → select `extension\`.
-   - **Zen / Firefox**: `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `extension\manifest.json`.

@@ -7,8 +7,7 @@
     "http://127.0.0.1:47821/*"
   ],
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "service_worker": "background.js"
   },
   "content_scripts": [
     {
@@ -16,10 +15,5 @@
       "js": ["content.js"],
       "run_at": "document_idle"
     }
-  ],
-  "browser_specific_settings": {
-    "gecko": {
-      "id": "unchess-reader@local"
-    }
-  }
+  ]
 }

@@ -268,7 +268,7 @@ fn app() -> &'static Mutex<AppState> {
 }
 
 fn active_scale(s: &OverlayState, fallback: f64) -> f64 {
-    if s.dpr > 0.25 && s.dpr <= 6.0 { s.dpr } else { fallback }
+    if (s.dpr - 1.0).abs() > 0.01 && s.dpr > 0.25 && s.dpr <= 6.0 { s.dpr } else { fallback }
 }
 
 fn panel_height_css(s: &OverlayState) -> f32 {
@@ -2236,6 +2236,12 @@ fn main() {
             st.panel_hwnd = panel;
             st.fab_hwnd = fab;
             st.scale = scale;
+            st.state.dpr = scale;
+            st.state.visible = true;
+            st.state.fab_visible = true;
+            st.state.panel_x = 80.0;
+            st.state.panel_y = 80.0;
+            st.state.status_text = "Waiting for Chess.com board\u{2026}".into();
             update_affinity_locked(&mut st);
         }
 

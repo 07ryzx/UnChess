@@ -1,0 +1,25 @@
+{
+  "manifest_version": 2,
+  "name": "UnChess Reader",
+  "version": "1.1.0",
+  "description": "Read-only isolated-world board reader for UnChessOverlay (Firefox / Zen)",
+  "permissions": [
+    "*://*.chess.com/*",
+    "http://127.0.0.1:47821/*"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://*.chess.com/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "unchess-reader@local"
+    }
+  }
+}

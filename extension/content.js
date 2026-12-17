@@ -13,13 +13,30 @@
     return FILES[f - 1] + String(r);
   }
 
+  function findMainBoard() {
+    const candidates = document.querySelectorAll("wc-chess-board, chess-board, .board");
+    let best = null;
+    let bestArea = 0;
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      const r = el.getBoundingClientRect();
+      if (r.width >= 120 && r.height >= 120) {
+        const area = r.width * r.height;
+        if (area > bestArea) {
+          bestArea = area;
+          best = el;
+        }
+      }
+    }
+    return best;
+  }
+
   function readBoard() {
     const coachBlocked = location.pathname.includes("/play/coach");
-    const boardEl = document.querySelector("wc-chess-board, chess-board, .board");
+    const boardEl = findMainBoard();
     if (!boardEl) return null;
 
     const rect = boardEl.getBoundingClientRect();
-    if (rect.width < 120 || rect.height < 120) return null;
 
     const myColor = boardEl.classList.contains("flipped") ? "b" : "w";
     const grid = new Array(64).fill(null);
