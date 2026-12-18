@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UnChess — Releases v2.0.0</title>
+  <!-- Google Fonts: Montserrat for Chess.com-style bold headings & Inter for clean UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet" />
+  <!-- Font Awesome 6 Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+            display: ['Montserrat', 'Inter', 'sans-serif'],
+          },
+          colors: {
+            chessGreen: '#769656',
+            chessCream: '#eeeed2',
+            chessBtn: '#81b64c',
+            chessBtnHover: '#a3d160',
+            chessBtnShadow: '#457527',
+            chessDark: '#262421',
+            chessCard: '#21201d',
+            chessBorder: '#3d3a36',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Classic Chess.com white/cream (#eeeed2) & green (#769656) board background */
+    .chess-bg {
+      background-color: #eeeed2;
+      background-image:
+        linear-gradient(45deg, #769656 25%, transparent 25%),
+        linear-gradient(-45deg, #769656 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #769656 75%),
+        linear-gradient(-45deg, transparent 75%, #769656 75%);
+      background-size: 160px 160px;
+      background-position: 0 0, 0 80px, 80px -80px, -80px 0;
+    }
+
+    /* Tactile Chess.com 3D button styling */
+    .btn-chess-primary {
+      background-color: #81b64c;
+      box-shadow: 0 4px 0 0 #457527;
+      transition: all 0.12s ease;
+    }
+    .btn-chess-primary:hover {
+      background-color: #a3d160;
+    }
+    .btn-chess-primary:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 0 #457527;
+    }
+
+    .btn-chess-secondary {
+      background-color: #3d3a36;
+      box-shadow: 0 4px 0 0 #1f1e1c;
+      transition: all 0.12s ease;
+    }
+    .btn-chess-secondary:hover {
+      background-color: #4f4b46;
+    }
+    .btn-chess-secondary:active {
+      transform: translateY(2px);
+      box-shadow: 0 2px 0 0 #1f1e1c;
+    }
+  </style>
+</head>
+<body class="min-h-screen chess-bg text-white antialiased flex flex-col">
+  <!-- Subtle dark vignette overlay for crisp contrast matching Chess.com -->
+  <div class="min-h-screen flex flex-col bg-black/45">
+    <!-- Top Navigation Bar (Chess.com Sidebar/Header vibe) -->
+    <header class="border-b border-chessBorder bg-chessDark/95 backdrop-blur-sm sticky top-0 z-30">
+      <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-8">
+        <a href="#" class="flex items-center gap-2.5 group">
+          <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-chessBtn text-white shadow-md">
+            <i class="fa-solid fa-chess-knight text-xl"></i>
+          </div>
+          <span class="font-display text-xl font-extrabold tracking-tight text-white">
+            Un<span class="text-chessBtn">Chess</span>
+          </span>
+        </a>
+
+        <!-- Right Controls: Language Picker & GitHub -->
+        <div class="flex items-center gap-2 sm:gap-3">
+          <div class="relative flex items-center">
+            <i class="fa-solid fa-globe text-neutral-400 text-sm absolute left-3 pointer-events-none"></i>
+            <select
+              id="lang-picker"
+              aria-label="Language Picker"
+              class="appearance-none rounded-lg border border-chessBorder bg-chessCard pl-9 pr-8 py-2 text-xs sm:text-sm font-medium text-white hover:border-chessBtn focus:outline-none focus:ring-2 focus:ring-chessBtn cursor-pointer transition-colors"
+            >
+              <option value="en">English</option>
+              <option value="id">Indonesian</option>
+              <option value="fr">France</option>
+              <option value="ru">Russia</option>
+              <option value="vi">Vietnam</option>
+            </select>
+            <i class="fa-solid fa-chevron-down text-neutral-400 text-[10px] absolute right-3 pointer-events-none"></i>
+          </div>
+
+          <a
+            href="https://github.com/07ryzx/UnChess"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#312e2b] transition-colors"
+          >
+            <i class="fa-brands fa-github text-base"></i>
+            <span class="hidden sm:inline">GitHub</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col justify-center px-4 py-10 sm:px-8 sm:py-16">
+      <div class="mx-auto w-full max-w-4xl">
+        <!-- Primary Hero Panel (Chess.com Dark Card) -->
+        <div class="rounded-2xl border border-chessBorder bg-chessDark/95 p-8 sm:p-12 shadow-2xl text-center">
+          <div class="inline-flex items-center gap-2 rounded-full bg-chessCard border border-chessBorder px-4 py-1.5 text-xs font-semibold text-chessBtn mb-6">
+            <i class="fa-solid fa-tag"></i>
+            <span data-i18n="badge">Release v2.0.0 Available</span>
+          </div>
+
+          <h1
+            class="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight"
+            data-i18n="heroTitle"
+          >
+            Play Smarter with UnChess
+          </h1>
+
+          <p
+            class="mx-auto mt-4 max-w-xl text-base sm:text-lg text-neutral-300 leading-relaxed"
+            data-i18n="heroDesc"
+          >
+            A clean, distraction-free chess experience designed for speed and focus. Grab the latest build directly from GitHub Releases v2.0.0.
+          </p>
+
+          <!-- Primary CTA Buttons -->
+          <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+            <a
+              href="https://github.com/07ryzx/UnChess/releases/tag/v2.0.0"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-chess-primary w-full sm:w-auto inline-flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-base sm:text-lg font-display font-extrabold text-white"
+            >
+              <i class="fa-solid fa-download text-lg"></i>
+              <span data-i18n="installBtn">Install v2.0.0</span>
+            </a>
+
+            <a
+              href="https://github.com/07ryzx/UnChess"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="btn-chess-secondary w-full sm:w-auto inline-flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-base sm:text-lg font-display font-bold text-white"
+            >
+              <i class="fa-brands fa-github text-lg"></i>
+              <span data-i18n="sourceBtn">View Source</span>
+            </a>
+          </div>
+        </div>
+
+        <!-- Features Grid (Chess.com Dark Cards) -->
+        <div class="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div class="rounded-xl border border-chessBorder bg-chessDark/95 p-6 shadow-lg">
+            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-chessBtn/15 text-chessBtn text-xl">
+              <i class="fa-solid fa-chess-king"></i>
+            </div>
+            <h2 class="font-display text-lg font-bold text-white" data-i18n="feat1Title">Clean Interface</h2>
+            <p class="mt-2 text-sm text-neutral-400 leading-relaxed" data-i18n="feat1Desc">
+              Classic green and cream aesthetic built for comfortable focus with zero clutter.
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-chessBorder bg-chessDark/95 p-6 shadow-lg">
+            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-chessBtn/15 text-chessBtn text-xl">
+              <i class="fa-solid fa-bolt"></i>
+            </div>
+            <h2 class="font-display text-lg font-bold text-white" data-i18n="feat2Title">Fast &amp; Lightweight</h2>
+            <p class="mt-2 text-sm text-neutral-400 leading-relaxed" data-i18n="feat2Desc">
+              Optimized in release 2.0.0 for instant launch and responsive gameplay.
+            </p>
+          </div>
+
+          <div class="rounded-xl border border-chessBorder bg-chessDark/95 p-6 shadow-lg">
+            <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-chessBtn/15 text-chessBtn text-xl">
+              <i class="fa-solid fa-code-branch"></i>
+            </div>
+            <h2 class="font-display text-lg font-bold text-white" data-i18n="feat3Title">Releases v2.0.0</h2>
+            <p class="mt-2 text-sm text-neutral-400 leading-relaxed" data-i18n="feat3Desc">
+              One-click install directly from the official 07ryzx/UnChess v2.0.0 release page.
+            </p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Footer with Two Discord Community Links -->
+    <footer class="border-t border-chessBorder bg-chessDark/95">
+      <div class="mx-auto flex max-w-5xl flex-col sm:flex-row items-center justify-between gap-4 px-4 py-5 sm:px-8">
+        <div class="flex flex-wrap items-center justify-center gap-4 sm:gap-6">
+          <!-- First Discord: KX Team -->
+          <a
+            href="https://discord.gg/QCfm2bWtbw"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-2.5 rounded-lg border border-chessBorder bg-chessCard px-4 py-2 text-sm font-semibold text-white hover:border-[#5865F2] hover:bg-[#5865F2]/15 transition-colors"
+          >
+            <i class="fa-brands fa-discord text-lg text-[#5865F2]"></i>
+            <span>KX Team</span>
+          </a>
+
+          <!-- Second Discord: 7anon -->
+          <a
+            href="https://discord.gg/483rpFaKNR"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-2.5 rounded-lg border border-chessBorder bg-chessCard px-4 py-2 text-sm font-semibold text-white hover:border-[#5865F2] hover:bg-[#5865F2]/15 transition-colors"
+          >
+            <i class="fa-brands fa-discord text-lg text-[#5865F2]"></i>
+            <span>7anon</span>
+          </a>
+        </div>
+
+        <p class="text-xs text-neutral-400" data-i18n="footerNote">
+          UnChess • 07ryzx/UnChess
+        </p>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    (function () {
+      const translations = {
+        en: {
+          badge: 'Release v2.0.0 Available',
+          heroTitle: 'Play Smarter with UnChess',
+          heroDesc: 'A clean, distraction-free chess experience designed for speed and focus. Grab the latest build directly from GitHub Releases v2.0.0.',
+          installBtn: 'Install v2.0.0',
+          sourceBtn: 'View Source',
+          feat1Title: 'Clean Interface',
+          feat1Desc: 'Classic green and cream aesthetic built for comfortable focus with zero clutter.',
+          feat2Title: 'Fast & Lightweight',
+          feat2Desc: 'Optimized in release 2.0.0 for instant launch and responsive gameplay.',
+          feat3Title: 'Releases v2.0.0',
+          feat3Desc: 'One-click install directly from the official 07ryzx/UnChess v2.0.0 release page.',
+          footerNote: 'UnChess • 07ryzx/UnChess',
+        },
+        id: {
+          badge: 'Rilis v2.0.0 Tersedia',
+          heroTitle: 'Main Lebih Cerdas dengan UnChess',
+          heroDesc: 'Pengalaman catur yang bersih dan bebas gangguan untuk kecepatan dan fokus. Unduh versi terbaru langsung dari GitHub Releases v2.0.0.',
+          installBtn: 'Pasang v2.0.0',
+          sourceBtn: 'Lihat Kode',
+          feat1Title: 'Antarmuka Bersih',
+          feat1Desc: 'Tampilan klasik hijau dan krem yang nyaman untuk fokus tanpa gangguan.',
+          feat2Title: 'Cepat & Ringan',
+          feat2Desc: 'Dioptimalkan pada rilis 2.0.0 untuk peluncuran instan dan responsif.',
+          feat3Title: 'Releases v2.0.0',
+          feat3Desc: 'Instalasi mudah langsung dari halaman resmi rilis 07ryzx/UnChess v2.0.0.',
+          footerNote: 'UnChess • 07ryzx/UnChess',
+        },
+        fr: {
+          badge: 'Version v2.0.0 disponible',
+          heroTitle: 'Jouez plus intelligemment avec UnChess',
+          heroDesc: "Une expérience d'échecs épurée conçue pour la rapidité et la concentration. Téléchargez la version depuis GitHub Releases v2.0.0.",
+          installBtn: 'Installer v2.0.0',
+          sourceBtn: 'Voir le code',
+          feat1Title: 'Interface épurée',
+          feat1Desc: 'Esthétique classique verte et crème pensée pour le confort et la concentration.',
+          feat2Title: 'Rapide et léger',
+          feat2Desc: 'Optimisé dans la version 2.0.0 pour un lancement instantané.',
+          feat3Title: 'Releases v2.0.0',
+          feat3Desc: 'Installation directe depuis la page officielle 07ryzx/UnChess v2.0.0.',
+          footerNote: 'UnChess • 07ryzx/UnChess',
+        },
+        ru: {
+          badge: 'Доступен релиз v2.0.0',
+          heroTitle: 'Играйте умнее с UnChess',
+          heroDesc: 'Чистые и минималистичные шахматы для скорости и концентрации. Скачайте сборку напрямую из GitHub Releases v2.0.0.',
+          installBtn: 'Установить v2.0.0',
+          sourceBtn: 'Исходный код',
+          feat1Title: 'Чистый интерфейс',
+          feat1Desc: 'Классические зелёный и кремовый цвета для комфортной игры без лишнего шума.',
+          feat2Title: 'Быстрый и лёгкий',
+          feat2Desc: 'Оптимизировано в релизе 2.0.0 для мгновенного запуска и отклика.',
+          feat3Title: 'Релиз v2.0.0',
+          feat3Desc: 'Установка напрямую с официальной страницы 07ryzx/UnChess v2.0.0.',
+          footerNote: 'UnChess • 07ryzx/UnChess',
+        },
+        vi: {
+          badge: 'Đã có bản phát hành v2.0.0',
+          heroTitle: 'Chơi thông minh hơn với UnChess',
+          heroDesc: 'Trải nghiệm cờ vua tối giản, tập trung và mượt mà. Tải bản mới nhất trực tiếp từ GitHub Releases v2.0.0.',
+          installBtn: 'Cài đặt v2.0.0',
+          sourceBtn: 'Xem mã nguồn',
+          feat1Title: 'Giao diện sạch đẹp',
+          feat1Desc: 'Tông màu xanh lá và kem cổ điển giúp tập trung thoải mái, không rối mắt.',
+          feat2Title: 'Nhanh & Nhẹ',
+          feat2Desc: 'Được tối ưu trong bản 2.0.0 để mở tức thì và phản hồi mượt mà.',
+          feat3Title: 'Bản phát hành v2.0.0',
+          feat3Desc: 'Cài đặt trực tiếp từ trang phát hành chính thức 07ryzx/UnChess v2.0.0.',
+          footerNote: 'UnChess • 07ryzx/UnChess',
+        },
+      };
+
+      const picker = document.getElementById('lang-picker');
+
+      function applyLanguage(lang) {
+        const dict = translations[lang] || translations.en;
+        document.documentElement.lang = lang;
+        document.querySelectorAll('[data-i18n]').forEach((el) => {
+          const key = el.getAttribute('data-i18n');
+          if (key && dict[key]) {
+            el.textContent = dict[key];
+          }
+        });
+      }
+
+      picker?.addEventListener('change', (e) => {
+        applyLanguage(e.target.value);
+      });
+    })();
+  </script>
+</body>
+</html>
