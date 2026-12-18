@@ -29,3 +29,7 @@ Output: `app\target\release\UnChess.exe`
 2. Load the extension in your browser:
    - **Helium / Chrome / Edge / Brave**: `chrome://extensions` → **Developer mode** → **Load unpacked** → select `ext\`.
    - **Zen / Firefox**: `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `ext-ff\manifest.json`.
+
+## License
+
+MIT (c) 2026 [7ryzx](https://github.com/07ryzx). Free to use, modify, and sell; keep the copyright notice.
