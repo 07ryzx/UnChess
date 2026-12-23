@@ -22,7 +22,7 @@ use win::*;
 
 const PORT: u16 = 47821;
 const EXT_ID: &str = "acjimjgicjhodpccndppppppbhonhloj";
-const TAB_STALE_MS: u64 = 2200;
+const TAB_STALE_MS: u64 = 7000;
 
 #[derive(Clone, Copy)]
 struct BoardBox {
@@ -80,8 +80,39 @@ static APP: OnceLock<Mutex<App>> = OnceLock::new();
 static DOM: OnceLock<Mutex<Option<DomSnap>>> = OnceLock::new();
 static ENGINE_WAKE: OnceLock<Mutex<Option<std::thread::Thread>>> = OnceLock::new();
 static LAST_DOM_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_AFF_CHECK_MS: AtomicU64 = AtomicU64::new(0);
 static TAB_VISIBLE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_VISIBLE: AtomicBool = AtomicBool::new(false);
+static PANIC_HIDDEN: AtomicBool = AtomicBool::new(false);
+static PREV_F8: AtomicBool = AtomicBool::new(false);
+static PREV_F9: AtomicBool = AtomicBool::new(false);
+static PREV_F10: AtomicBool = AtomicBool::new(false);
+
+extern "system" {
+    fn GetAsyncKeyState(vkey: i32) -> i16;
+    fn CreateToolhelp32Snapshot(dw_flags: u32, th32_process_id: u32) -> HANDLE;
+    fn Process32FirstW(h_snapshot: HANDLE, lppe: *mut PROCESSENTRY32W) -> i32;
+    fn Process32NextW(h_snapshot: HANDLE, lppe: *mut PROCESSENTRY32W) -> i32;
+}
+
+#[link(name = "shell32")]
+extern "system" {
+    fn ShellExecuteW(hwnd: HWND, op: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> isize;
+}
+
+#[repr(C)]
+struct PROCESSENTRY32W {
+    dw_size: u32,
+    cnt_usage: u32,
+    th32_process_id: u32,
+    th32_default_heap_id: usize,
+    th32_module_id: u32,
+    cnt_threads: u32,
+    th32_parent_process_id: u32,
+    pc_pri_class_base: i32,
+    dw_flags: u32,
+    sz_exe_file: [u16; 260],
+}
 
 fn wake_engine() {
     if let Some(m) = ENGINE_WAKE.get() {
@@ -162,8 +193,45 @@ fn jbool(body: &str, key: &str) -> Option<bool> {
     else { None }
 }
 
+fn recorder_running() -> bool {
+    // Pure Win32 Toolhelp32 snapshot: zero child processes, zero cmd flash, <0.2ms
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(0x00000002, 0);
+        if snap.is_null() || snap == (-1isize) as HANDLE {
+            return false;
+        }
+        let mut pe: PROCESSENTRY32W = std::mem::zeroed();
+        pe.dw_size = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        const RECS: [&str; 6] = ["obs64.exe", "obs32.exe", "streamlabs", "bandicam", "xsplit", "sharex.exe"];
+        let mut found = false;
+        if Process32FirstW(snap, &mut pe) != 0 {
+            loop {
+                let len = pe.sz_exe_file.iter().position(|&c| c == 0).unwrap_or(260);
+                let name = String::from_utf16_lossy(&pe.sz_exe_file[..len]).to_ascii_lowercase();
+                if RECS.iter().any(|r| name.contains(r)) {
+                    found = true;
+                    break;
+                }
+                if Process32NextW(snap, &mut pe) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+        found
+    }
+}
+
+fn open_url(url: &str) {
+    let op = wide("open");
+    let u = wide(url);
+    unsafe {
+        ShellExecuteW(null_mut(), op.as_ptr(), u.as_ptr(), null_mut(), null_mut(), 1);
+    }
+}
+
 fn apply_affinity(st: &mut App) {
-    let want = st.state.hide_shot || st.state.hide_rec;
+    let want = st.state.hide_shot || (st.state.hide_rec && recorder_running());
     if st.applied_excl == Some(want) { return; }
     st.applied_excl = Some(want);
     let aff = if CAPTURE_VISIBLE.load(Ordering::Relaxed) || !want { WDA_NONE } else { WDA_EXCLUDEFROMCAPTURE };
@@ -184,7 +252,8 @@ fn render_all(force: bool) {
         if !force && st.rendered_rev == st.state.rev { return; }
         apply_affinity(&mut st);
         st.rendered_rev = st.state.rev;
-        let show_ok = CAPTURE_VISIBLE.load(Ordering::Relaxed) || (st.browser_fg && st.tab_active);
+        let show_ok = !PANIC_HIDDEN.load(Ordering::Relaxed)
+            && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || (st.browser_fg && st.tab_active));
         (
             st.state.clone(), st.scale, st.hover, st.fab_hover, show_ok,
             st.panel_moved, st.fab_moved, st.arrows_hwnd, st.panel_hwnd, st.fab_hwnd,
@@ -206,23 +275,24 @@ thread_local! {
 }
 
 fn spawn_delta_update() {
-    let ah = {
+    let (ah, channel) = {
         let mut st = app().lock().unwrap();
         if st.state.update_busy { return; }
         st.state.update_busy = true;
-        st.state.update_status = "Checking GitHub delta manifest\u{2026}".into();
+        let ch = st.state.update_channel;
+        st.state.update_status = format!("Checking {} manifest\u{2026}", ch.label());
         st.state.rev = st.state.rev.wrapping_add(1);
-        st.arrows_hwnd
+        (st.arrows_hwnd, ch)
     };
     if !ah.is_null() { unsafe { PostMessageW(ah, WM_APP + 1, 0, 0); } }
 
     std::thread::spawn(move || {
-        let msg = match updater::check_and_apply_delta() {
-            UpdateResult::UpToDate(v) => format!("Up to date (v{v})"),
+        let msg = match updater::check_and_apply_delta(channel) {
+            UpdateResult::UpToDate(v) => format!("Up to date (v{v} \u{00B7} {})", channel.label()),
             UpdateResult::Patched { version, changed_bytes, total_bytes } => {
                 let kb = (changed_bytes as f64 / 1024.0).max(0.1);
                 let pct = if total_bytes > 0 { (changed_bytes as f64 * 100.0) / total_bytes as f64 } else { 0.0 };
-                format!("Patched v{version} ({kb:.1} KB / {pct:.1}% changed) \u{2014} Restart!")
+                format!("Patched v{version} ({kb:.1} KB / {pct:.1}%) \u{2014} Restart!")
             }
             UpdateResult::Failed(e) => format!("Update: {e}"),
         };
@@ -730,21 +800,33 @@ fn hit_test(hwnd: HWND, x: i32, y: i32) -> Hit {
     if ui::in_rect(&b.tabs[3], fx, fy) { return Hit::TabMods; }
     if s_snap.active_tab == 0 {
         if ui::in_rect(&b.hero, fx, fy) { return Hit::HeroToggle; }
-        if ui::in_rect(&b.preview_btn, fx, fy) { return Hit::PreviewToggle; }
         if ui::in_rect(&b.check_update, fx, fy) { return Hit::CheckUpdate; }
+        if ui::in_rect(&b.update_channel, fx, fy) { return Hit::UpdateChannelToggle; }
+        if ui::in_rect(&b.website, fx, fy) { return Hit::Website; }
     } else if s_snap.active_tab == 1 {
         if ui::in_rect(&b.move_class, fx, fy) { return Hit::MoveClassToggle; }
         if ui::in_rect(&b.reset_stats, fx, fy) { return Hit::ResetStats; }
     } else if s_snap.active_tab == 3 {
-        if ui::in_rect(&b.mod_filters[0], fx, fy) { return Hit::ModFilterAll; }
-        if ui::in_rect(&b.mod_filters[1], fx, fy) { return Hit::ModFilterChess; }
-        if ui::in_rect(&b.mod_filters[2], fx, fy) { return Hit::ModFilterLichess; }
-        if ui::in_rect(&b.mod_filters[3], fx, fy) { return Hit::ModFilterDuolingo; }
-        if ui::in_rect(&b.mod_add, fx, fy) { return Hit::ModAdd; }
-        for (idx, tr, cr, dr) in &b.mod_rows {
-            if ui::in_rect(tr, fx, fy) { return Hit::ModToggle(*idx); }
-            if ui::in_rect(cr, fx, fy) { return Hit::ModConfig(*idx); }
-            if ui::in_rect(dr, fx, fy) { return Hit::ModDelete(*idx); }
+        if s_snap.mod_cfg_idx.is_some() {
+            if ui::in_rect(&b.cfg_back, fx, fy) { return Hit::CfgBack; }
+            if ui::in_rect(&b.cfg_primary, fx, fy) { return Hit::CfgPrimary; }
+            if ui::in_rect(&b.cfg_minus, fx, fy) { return Hit::CfgSliderMinus; }
+            if ui::in_rect(&b.cfg_plus, fx, fy) { return Hit::CfgSliderPlus; }
+            if ui::in_rect(&b.cfg_b1, fx, fy) { return Hit::CfgBool1; }
+            if ui::in_rect(&b.cfg_b2, fx, fy) { return Hit::CfgBool2; }
+            if ui::in_rect(&b.cfg_reset, fx, fy) { return Hit::CfgReset; }
+            if ui::in_rect(&b.cfg_done, fx, fy) { return Hit::CfgDone; }
+        } else {
+            if ui::in_rect(&b.mod_filters[0], fx, fy) { return Hit::ModFilterAll; }
+            if ui::in_rect(&b.mod_filters[1], fx, fy) { return Hit::ModFilterChess; }
+            if ui::in_rect(&b.mod_filters[2], fx, fy) { return Hit::ModFilterLichess; }
+            if ui::in_rect(&b.mod_filters[3], fx, fy) { return Hit::ModFilterDuolingo; }
+            if ui::in_rect(&b.mod_add, fx, fy) { return Hit::ModAdd; }
+            for (idx, tr, cr, dr) in &b.mod_rows {
+                if ui::in_rect(tr, fx, fy) { return Hit::ModToggle(*idx); }
+                if ui::in_rect(cr, fx, fy) { return Hit::ModConfig(*idx); }
+                if ui::in_rect(dr, fx, fy) { return Hit::ModDelete(*idx); }
+            }
         }
     } else if s_snap.picker_open {
         if ui::in_rect(&b.pk_gambit, fx, fy) { return Hit::PkGambit; }
@@ -811,11 +893,21 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
             let t = hit_test(hwnd, x, y);
             if t == Hit::None { return 0; }
             if t == Hit::Kill {
-                PostQuitMessage(0);
-                return 0;
+                let (ah, ph, fh) = {
+                    let st = app().lock().unwrap();
+                    (st.arrows_hwnd, st.panel_hwnd, st.fab_hwnd)
+                };
+                for h in [ah, ph, fh] {
+                    if !h.is_null() { ShowWindow(h, SW_HIDE); }
+                }
+                std::process::exit(0);
             }
             if t == Hit::CheckUpdate {
                 spawn_delta_update();
+                return 0;
+            }
+            if t == Hit::Website {
+                open_url("https://7r1ft.github.io/UnChess/");
                 return 0;
             }
             if t == Hit::ModAdd {
@@ -827,26 +919,44 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                 render_all(true);
                 return 0;
             }
-            if let Hit::ModConfig(idx) = t {
-                let kind = app().lock().unwrap().state.mods.get(idx).map(|m| m.cfg_kind.clone()).unwrap_or_default();
-                if kind == "riv" {
-                    if let Some(path) = pick_file(hwnd, "Select Rive Coach (.riv)", &[("Rive Animation (*.riv)", "*.riv"), ("All Files", "*.*")]) {
-                        let fname = std::path::Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or("custom.riv").to_string();
+            if t == Hit::CfgPrimary {
+                let (cfg_idx, kind) = {
+                    let st = app().lock().unwrap();
+                    let ci = st.state.mod_cfg_idx;
+                    let k = ci.and_then(|i| st.state.mods.get(i)).map(|m| m.cfg_kind.clone()).unwrap_or_default();
+                    (ci, k)
+                };
+                if let Some(idx) = cfg_idx {
+                    if kind == "riv" {
+                        if let Some(path) = pick_file(hwnd, "Select Rive Coach (.riv)", &[("Rive Animation (*.riv)", "*.riv"), ("All Files", "*.*")]) {
+                            let fname = std::path::Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or("custom.riv").to_string();
+                            let mut st = app().lock().unwrap();
+                            if let Some(m) = st.state.mods.get_mut(idx) {
+                                m.cfg_value = fname;
+                                m.js_path = path;
+                            }
+                            mods::save_mods(&st.state.mods);
+                            st.state.rev = st.state.rev.wrapping_add(1);
+                        }
+                    } else if kind == "file" {
+                        if let Some(path) = pick_file(hwnd, "Select JS Mod", &[("JavaScript (*.js)", "*.js"), ("All Files", "*.*")]) {
+                            let fname = std::path::Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or("custom.js").to_string();
+                            let mut st = app().lock().unwrap();
+                            if let Some(m) = st.state.mods.get_mut(idx) {
+                                m.cfg_value = fname;
+                                m.js_path = path;
+                            }
+                            mods::save_mods(&st.state.mods);
+                            st.state.rev = st.state.rev.wrapping_add(1);
+                        }
+                    } else {
                         let mut st = app().lock().unwrap();
                         if let Some(m) = st.state.mods.get_mut(idx) {
-                            m.cfg_value = fname;
-                            m.js_path = path;
+                            mods::cycle_preset(m);
                         }
                         mods::save_mods(&st.state.mods);
                         st.state.rev = st.state.rev.wrapping_add(1);
                     }
-                } else {
-                    let mut st = app().lock().unwrap();
-                    if let Some(m) = st.state.mods.get_mut(idx) {
-                        mods::cycle_preset(m);
-                    }
-                    mods::save_mods(&st.state.mods);
-                    st.state.rev = st.state.rev.wrapping_add(1);
                 }
                 render_all(true);
                 return 0;
@@ -855,12 +965,18 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                 let mut st = app().lock().unwrap();
                 match t {
                     Hit::Close => st.state.visible = false,
-                    Hit::TabHome => st.state.active_tab = 0,
-                    Hit::TabChess => st.state.active_tab = 1,
-                    Hit::TabCheats => st.state.active_tab = 2,
+                    Hit::TabHome => { st.state.active_tab = 0; st.state.mod_cfg_idx = None; }
+                    Hit::TabChess => { st.state.active_tab = 1; st.state.mod_cfg_idx = None; }
+                    Hit::TabCheats => { st.state.active_tab = 2; st.state.mod_cfg_idx = None; }
                     Hit::TabMods => st.state.active_tab = 3,
                     Hit::HeroToggle => st.state.enabled = !st.state.enabled,
-                    Hit::PreviewToggle => st.state.preview_open = !st.state.preview_open,
+                    Hit::UpdateChannelToggle => {
+                        st.state.update_channel = match st.state.update_channel {
+                            updater::UpdateChannel::Nightly => updater::UpdateChannel::Releases,
+                            updater::UpdateChannel::Releases => updater::UpdateChannel::Nightly,
+                        };
+                        st.state.update_status = format!("v{} \u{00B7} {}", updater::CURRENT_VERSION, st.state.update_channel.label());
+                    }
                     Hit::MoveClassToggle => st.state.move_class = !st.state.move_class,
                     Hit::ResetStats => {
                         st.state.accuracy = 100;
@@ -893,6 +1009,45 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                     Hit::ModFilterChess => st.state.mod_filter = mods::ModFilter::Chess,
                     Hit::ModFilterLichess => st.state.mod_filter = mods::ModFilter::Lichess,
                     Hit::ModFilterDuolingo => st.state.mod_filter = mods::ModFilter::Duolingo,
+                    Hit::ModConfig(idx) => { st.state.mod_cfg_idx = Some(idx); }
+                    Hit::CfgBack | Hit::CfgDone => {
+                        mods::save_mods(&st.state.mods);
+                        st.state.mod_cfg_idx = None;
+                    }
+                    Hit::CfgSliderMinus => {
+                        if let Some(i) = st.state.mod_cfg_idx {
+                            if let Some(m) = st.state.mods.get_mut(i) {
+                                m.slider_val = (m.slider_val - m.slider_step).clamp(m.slider_min, m.slider_max);
+                            }
+                            mods::save_mods(&st.state.mods);
+                        }
+                    }
+                    Hit::CfgSliderPlus => {
+                        if let Some(i) = st.state.mod_cfg_idx {
+                            if let Some(m) = st.state.mods.get_mut(i) {
+                                m.slider_val = (m.slider_val + m.slider_step).clamp(m.slider_min, m.slider_max);
+                            }
+                            mods::save_mods(&st.state.mods);
+                        }
+                    }
+                    Hit::CfgBool1 => {
+                        if let Some(i) = st.state.mod_cfg_idx {
+                            if let Some(m) = st.state.mods.get_mut(i) { m.bool1 = !m.bool1; }
+                            mods::save_mods(&st.state.mods);
+                        }
+                    }
+                    Hit::CfgBool2 => {
+                        if let Some(i) = st.state.mod_cfg_idx {
+                            if let Some(m) = st.state.mods.get_mut(i) { m.bool2 = !m.bool2; }
+                            mods::save_mods(&st.state.mods);
+                        }
+                    }
+                    Hit::CfgReset => {
+                        if let Some(i) = st.state.mod_cfg_idx {
+                            if let Some(m) = st.state.mods.get_mut(i) { mods::reset_defaults(m); }
+                            mods::save_mods(&st.state.mods);
+                        }
+                    }
                     Hit::ModToggle(i) => {
                         if let Some(m) = st.state.mods.get_mut(i) { m.enabled = !m.enabled; }
                         mods::save_mods(&st.state.mods);
@@ -905,7 +1060,7 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                         let f = st.state.fen.clone();
                         if !f.is_empty() { copy_clipboard(&f); st.state.note = "FEN copied".into(); }
                     }
-                    Hit::None | Hit::Kill | Hit::CheckUpdate | Hit::ModAdd | Hit::ModConfig(_) => {}
+                    Hit::None | Hit::Kill | Hit::CheckUpdate | Hit::Website | Hit::ModAdd | Hit::CfgPrimary => {}
                 }
                 st.hover = Hit::None;
                 st.state.rev = st.state.rev.wrapping_add(1);
@@ -1008,6 +1163,55 @@ unsafe extern "system" fn arrows_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
         WM_TIMER => {
             if wp == 1 {
                 let now = GetTickCount64();
+
+                // Stealth hotkeys (no focus steal): F8/Insert = toggle UI, F9 = pause/resume, F10 = panic hide
+                let f8 = (GetAsyncKeyState(0x77) as u16 & 0x8000 != 0) || (GetAsyncKeyState(0x2D) as u16 & 0x8000 != 0);
+                let f9 = GetAsyncKeyState(0x78) as u16 & 0x8000 != 0;
+                let f10 = GetAsyncKeyState(0x79) as u16 & 0x8000 != 0;
+                let mut need_render = false;
+                if f8 && !PREV_F8.swap(true, Ordering::Relaxed) {
+                    if PANIC_HIDDEN.swap(false, Ordering::Relaxed) {
+                        let mut st = app().lock().unwrap();
+                        st.state.visible = true;
+                        st.state.rev = st.state.rev.wrapping_add(1);
+                    } else {
+                        let mut st = app().lock().unwrap();
+                        st.state.visible = !st.state.visible;
+                        st.state.rev = st.state.rev.wrapping_add(1);
+                    }
+                    need_render = true;
+                } else if !f8 {
+                    PREV_F8.store(false, Ordering::Relaxed);
+                }
+                if f9 && !PREV_F9.swap(true, Ordering::Relaxed) {
+                    let mut st = app().lock().unwrap();
+                    st.state.enabled = !st.state.enabled;
+                    st.state.rev = st.state.rev.wrapping_add(1);
+                    need_render = true;
+                    drop(st);
+                    wake_engine();
+                } else if !f9 {
+                    PREV_F9.store(false, Ordering::Relaxed);
+                }
+                if f10 && !PREV_F10.swap(true, Ordering::Relaxed) {
+                    let ph = !PANIC_HIDDEN.load(Ordering::Relaxed);
+                    PANIC_HIDDEN.store(ph, Ordering::Relaxed);
+                    let mut st = app().lock().unwrap();
+                    st.state.rev = st.state.rev.wrapping_add(1);
+                    need_render = true;
+                } else if !f10 {
+                    PREV_F10.store(false, Ordering::Relaxed);
+                }
+
+                // Re-enforce capture exclusion every 3s against DWM/fullscreen resets
+                let last_aff = LAST_AFF_CHECK_MS.load(Ordering::Relaxed);
+                if now.saturating_sub(last_aff) > 3000 {
+                    LAST_AFF_CHECK_MS.store(now, Ordering::Relaxed);
+                    let mut st = app().lock().unwrap();
+                    st.applied_excl = None;
+                    apply_affinity(&mut st);
+                }
+
                 let last_dom = LAST_DOM_MS.load(Ordering::Relaxed);
                 let fresh_tab = TAB_VISIBLE.load(Ordering::Relaxed) && last_dom != 0 && now.saturating_sub(last_dom) <= TAB_STALE_MS;
                 let (own, prev_fg, prev_tab) = {
@@ -1015,7 +1219,7 @@ unsafe extern "system" fn arrows_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
                     ([st.arrows_hwnd, st.panel_hwnd, st.fab_hwnd], st.browser_fg, st.tab_active)
                 };
                 let fg = CAPTURE_VISIBLE.load(Ordering::Relaxed) || is_browser_foreground(&own);
-                if fg != prev_fg || fresh_tab != prev_tab {
+                if fg != prev_fg || fresh_tab != prev_tab || need_render {
                     let mut st = app().lock().unwrap();
                     st.browser_fg = fg;
                     st.tab_active = fresh_tab;
@@ -1130,12 +1334,6 @@ fn main() {
 
         std::thread::Builder::new().name("http".into()).spawn(serve_http).ok();
         std::thread::Builder::new().name("engine".into()).stack_size(8 * 1024 * 1024).spawn(engine_loop).ok();
-
-        // Background auto-check for delta updates once at startup (non-blocking)
-        std::thread::spawn(|| {
-            std::thread::sleep(Duration::from_secs(3));
-            spawn_delta_update();
-        });
 
         let mut msg = std::mem::zeroed::<MSG>();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

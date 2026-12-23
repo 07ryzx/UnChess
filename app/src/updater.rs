@@ -8,13 +8,44 @@ use std::ptr::null_mut;
 
 use crate::win::wide;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum UpdateChannel {
+    Nightly,
+    Releases,
+}
+
+impl UpdateChannel {
+    pub fn label(self) -> &'static str {
+        match self {
+            UpdateChannel::Nightly => "nightly",
+            UpdateChannel::Releases => "releases",
+        }
+    }
+
+    fn path(self) -> &'static str {
+        match self {
+            UpdateChannel::Nightly => "/repos/07ryzx/UnChess/releases/tags/nightly",
+            UpdateChannel::Releases => "/repos/07ryzx/UnChess/releases/latest",
+        }
+    }
+}
+
 pub const CURRENT_VERSION: &str = "2.2.0";
 pub const BLOCK_SIZE: usize = 4096;
 const REPO_HOST: &str = "api.github.com";
-const REPO_PATHS: [&str; 2] = [
-    "/repos/07ryzx/UnChess/releases/tags/nightly",
-    "/repos/07ryzx/UnChess/releases/latest",
-];
+
+fn parse_semver(s: &str) -> (u32, u32, u32) {
+    let clean = s.trim().trim_start_matches('v').split('-').next().unwrap_or("0.0.0");
+    let mut parts = clean.split('.');
+    let maj = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let min = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    let pat = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
+    (maj, min, pat)
+}
+
+fn is_newer(remote: &str, local: &str) -> bool {
+    parse_semver(remote) > parse_semver(local)
+}
 
 /* ---------- minimal SHA-256 (FIPS 180-4) ---------- */
 
@@ -312,11 +343,15 @@ pub enum UpdateResult {
     Failed(String),
 }
 
-pub fn check_and_apply_delta() -> UpdateResult {
+pub fn check_and_apply_delta(channel: UpdateChannel) -> UpdateResult {
+    let paths: [&str; 2] = match channel {
+        UpdateChannel::Nightly => [UpdateChannel::Nightly.path(), UpdateChannel::Releases.path()],
+        UpdateChannel::Releases => [UpdateChannel::Releases.path(), UpdateChannel::Nightly.path()],
+    };
     let mut last_err = String::from("no release found");
     let mut body = Vec::new();
     let mut ok = false;
-    for path in REPO_PATHS {
+    for path in paths {
         let api_url = format!("https://{REPO_HOST}{path}");
         match http_get(&api_url, None) {
             Ok((200, b)) => { body = b; ok = true; break; }
@@ -333,7 +368,7 @@ pub fn check_and_apply_delta() -> UpdateResult {
 
     let Some(blocks_url) = find_asset_url(&json, "UnChess.blocks") else {
         let cur_ver = CURRENT_VERSION;
-        if remote_ver.is_empty() || remote_ver == cur_ver {
+        if remote_ver.is_empty() || !is_newer(&remote_ver, cur_ver) {
             return UpdateResult::UpToDate(cur_ver.to_string());
         }
         return UpdateResult::Failed(format!("v{remote_ver} found (no delta manifest)"));
@@ -352,6 +387,11 @@ pub fn check_and_apply_delta() -> UpdateResult {
     let Some(manifest) = parse_blocks_manifest(&String::from_utf8_lossy(&bbody)) else {
         return UpdateResult::Failed("invalid delta manifest".into());
     };
+
+    // Never downgrade a newer or equal local build with an older GitHub release
+    if !is_newer(&manifest.version, CURRENT_VERSION) {
+        return UpdateResult::UpToDate(CURRENT_VERSION.to_string());
+    }
 
     let Ok(exe_path) = std::env::current_exe() else {
         return UpdateResult::Failed("cannot resolve exe path".into());

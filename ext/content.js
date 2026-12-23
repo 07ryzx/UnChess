@@ -16,21 +16,45 @@
   let port = null;
   let lastKey = "";
   let lastSent = 0;
+  let lastModCss = "";
   let observedEl = null;
   let boardObs = null;
 
-  function push(msg) {
-    if (!port) {
-      try {
-        port = api.runtime.connect({ name: "unchess" });
-        port.onDisconnect.addListener(() => { port = null; });
-      } catch (_) {
-        port = null;
-      }
+  const MOD_SITE_KEY = SITE === "Lichess" ? "lichess" : SITE === "Duolingo" ? "duolingo" : "chess";
+
+  function applyMods(mods) {
+    if (!Array.isArray(mods)) return;
+    const active = mods.filter((m) => {
+      if (!m || !m.id) return false;
+      const sites = String(m.sites || "").toLowerCase();
+      return !sites || sites.includes(MOD_SITE_KEY);
+    });
+    const key = JSON.stringify(active);
+    if (key === lastModCss) return;
+    lastModCss = key;
+    const prev = document.getElementById("unchess-mods-style");
+    if (active.length === 0 && prev) prev.remove();
+  }
+
+  function ensurePort() {
+    if (port) return port;
+    try {
+      port = api.runtime.connect({ name: "unchess" });
+      port.onMessage.addListener((msg) => {
+        if (msg && msg.kind === "mods_sync") applyMods(msg.mods);
+      });
+      port.onDisconnect.addListener(() => { port = null; });
+    } catch (_) {
+      port = null;
     }
-    if (port) {
+    return port;
+  }
+
+  function push(msg) {
+    const p = ensurePort();
+    if (p) {
       try {
-        port.postMessage(msg);
+        p.postMessage(msg);
         return;
       } catch (_) {
         port = null;
@@ -39,6 +63,18 @@
     try {
       const r = api.runtime.sendMessage(msg);
       if (r && typeof r.catch === "function") r.catch(() => {});
+    } catch (_) {}
+  }
+
+  function pollMods() {
+    const p = ensurePort();
+    if (p) {
+      try { p.postMessage({ kind: "get_mods" }); return; } catch (_) { port = null; }
+    }
+    try {
+      api.runtime.sendMessage({ kind: "get_mods" }, (res) => {
+        if (res && Array.isArray(res.mods)) applyMods(res.mods);
+      });
     } catch (_) {}
   }
 
@@ -376,12 +412,37 @@
       lastKey = "";
       push({ kind: "tab_hidden" });
     } else {
+      lastKey = "";
+      lastSent = 0;
       syncNow();
+      pollMods();
     }
+  });
+  window.addEventListener("focus", () => {
+    lastKey = "";
+    lastSent = 0;
+    syncNow();
+    pollMods();
+  });
+  window.addEventListener("pageshow", () => {
+    lastKey = "";
+    lastSent = 0;
+    syncNow();
   });
   window.addEventListener("pagehide", () => { push({ kind: "tab_hidden" }); });
   window.addEventListener("beforeunload", () => { push({ kind: "tab_hidden" }); });
 
+  let lastMoveSync = 0;
+  document.addEventListener("pointermove", () => {
+    const now = Date.now();
+    if (!document.hidden && now - lastMoveSync > 1200) {
+      lastMoveSync = now;
+      syncNow();
+    }
+  }, { passive: true });
+
   setInterval(syncNow, 420);
+  setInterval(pollMods, 2500);
   syncNow();
+  pollMods();
 })();
