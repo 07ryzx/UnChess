@@ -460,26 +460,40 @@ fn serve_http() {
     }
 }
 
-fn classify_move(loss: f64, gap: f64, is_top: bool, is_sac: bool, is_mate: bool, best_win: f64, is_book: bool) -> (&'static str, &'static str, u32) {
-    if is_book && loss <= 3.0 {
-        ("book", "B", 0xA88865)
-    } else if is_sac && (is_top || loss <= 1.0) && best_win < 82.0 && gap >= 12.0 {
-        ("brilliant", "!!", 0x1BACA6)
-    } else if is_top && ((gap >= 14.0 && best_win < 88.0) || is_mate) {
-        ("great", "!", 0x5C8BB0)
-    } else if is_top || loss <= 0.6 {
+fn classify_move(loss: f64, gap: f64, is_top: bool, is_sac: bool, is_mate: bool, best_win: f64, is_book: bool, is_forced: bool) -> (&'static str, &'static str, u32) {
+    // Aligned to Chess.com Expected Points Loss (EPL) thresholds
+    if is_forced {
         ("best", "\u{2605}", 0x81B64C)
-    } else if loss <= 2.2 {
+    } else if is_book && loss <= 2.0 {
+        ("book", "B", 0xA88865)
+    } else if is_sac && (is_top || loss <= 0.5) && best_win < 85.0 && gap >= 10.0 {
+        ("brilliant", "!!", 0x1BACA6)
+    } else if is_top && ((gap >= 12.0 && best_win < 88.0) || is_mate) {
+        ("great", "!", 0x5C8BB0)
+    } else if is_top || loss <= 0.5 {
+        ("best", "\u{2605}", 0x81B64C)
+    } else if loss <= 2.0 {
         ("excellent", "\u{2713}", 0x96BC4B)
-    } else if loss <= 5.5 {
+    } else if loss <= 5.0 {
         ("good", "\u{2713}", 0x96AF8B)
-    } else if loss <= 11.0 {
+    } else if loss <= 10.0 {
         ("inaccuracy", "?!", 0xF7C631)
-    } else if loss <= 22.0 {
+    } else if loss <= 20.0 {
         ("mistake", "?", 0xE6912C)
     } else {
         ("blunder", "??", 0xCA3431)
     }
+}
+
+fn is_any_book_move(pb: &Position, mv: Move) -> bool {
+    for cat in [Category::Gambit, Category::Defense, Category::Strategy] {
+        for idx in 0..20 {
+            if openings::lookup(pb, cat, idx) == Some(mv) {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 fn engine_loop() {
@@ -569,7 +583,7 @@ fn engine_loop() {
                     let loss = if let Some(p) = played {
                         (best.win - p.win).max(0.0)
                     } else {
-                        let opp = chess::search_multipv(&pos, 6, 380, 1);
+                        let opp = chess::search_multipv(&pos, 7, 450, 1);
                         let after = opp.first().map(|l| 100.0 - l.win).unwrap_or(best.win);
                         (best.win - after).max(0.0)
                     };
@@ -580,21 +594,23 @@ fn engine_loop() {
                     let mv_v = pb.sq[mv.from as usize].map(|p| val(p.kind)).unwrap_or(0);
                     let cp_v = pb.sq[mv.to as usize].map(|p| val(p.kind)).unwrap_or(0);
                     let is_sac = pos.is_attacked(mv.to, pos.turn) && mv_v >= 3 && mv_v > cp_v;
-                    let is_book = openings::lookup(pb, Category::Gambit, 0) == Some(mv)
-                        || openings::lookup(pb, Category::Defense, 0) == Some(mv)
-                        || openings::lookup(pb, Category::Strategy, 0) == Some(mv);
-                    let (key, sym, col) = classify_move(loss, gap, is_top, is_sac, best.mate.is_some(), best.win, is_book);
-                    match key {
-                        "brilliant" => counts.brilliant += 1,
-                        "great" => counts.great += 1,
-                        "best" => counts.best += 1,
-                        "book" => counts.book += 1,
-                        "excellent" | "good" => counts.good += 1,
-                        "inaccuracy" => counts.inaccuracy += 1,
-                        "mistake" => counts.mistake += 1,
-                        _ => counts.blunder += 1,
+                    let is_book = is_any_book_move(pb, mv);
+                    let is_forced = pb.legal_moves().len() == 1;
+                    let (key, sym, col) = classify_move(loss, gap, is_top, is_sac, best.mate.is_some(), best.win, is_book, is_forced);
+                    // Only count YOUR moves in accuracy & Game Review totals (not opponent's)
+                    if pb.turn == my_color {
+                        match key {
+                            "brilliant" => counts.brilliant += 1,
+                            "great" => counts.great += 1,
+                            "best" => counts.best += 1,
+                            "book" => counts.book += 1,
+                            "excellent" | "good" => counts.good += 1,
+                            "inaccuracy" => counts.inaccuracy += 1,
+                            "mistake" => counts.mistake += 1,
+                            _ => counts.blunder += 1,
+                        }
+                        losses.push(loss);
                     }
-                    losses.push(loss);
                     let (cx, cy) = bbox.center(mv.to, flipped);
                     badge_up = Some(Badge {
                         active: true,
@@ -637,7 +653,7 @@ fn engine_loop() {
                     std::thread::sleep(Duration::from_millis(delay));
                 }
                 prev_class = if mc_en {
-                    if eff_d >= 7 { found.clone() } else { chess::search_multipv(&pos, 7, 450, 3) }
+                    if eff_d >= 8 { found.clone() } else { chess::search_multipv(&pos, 8, 600, 3) }
                 } else {
                     Vec::new()
                 };
@@ -736,7 +752,7 @@ fn engine_loop() {
         };
         let acc = if losses.is_empty() { 100 } else {
             let avg = losses.iter().sum::<f64>() / losses.len() as f64;
-            (100.0 - avg * 1.4).round().clamp(0.0, 100.0) as i32
+            (103.1668 * (-0.04354 * avg).exp() - 3.1669).round().clamp(0.0, 100.0) as i32
         };
         let eval_wp = if let Some(top) = lines.first() {
             if let Some(m) = top.mate {

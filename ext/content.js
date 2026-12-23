@@ -132,7 +132,22 @@
   }
 
   /* ---------- Chess.com reader ---------- */
+  function isChessComGamePage() {
+    const p = location.pathname.toLowerCase();
+    if (p === "/" || p.startsWith("/home") || p.startsWith("/member") || p.startsWith("/settings") ||
+        p.startsWith("/stats") || p.startsWith("/friends") || p.startsWith("/club") ||
+        p.startsWith("/messages") || p.startsWith("/news") || p.startsWith("/events") ||
+        p.startsWith("/today") || p.startsWith("/watch") || p.startsWith("/players")) {
+      return false;
+    }
+    return p.startsWith("/game") || p.startsWith("/play") || p.startsWith("/puzzles") ||
+           p.startsWith("/daily") || p.startsWith("/analysis") || p.startsWith("/variants");
+  }
+
   function readChessCom() {
+    if (!isChessComGamePage()) {
+      return { diag: { kind: "dom_diag", site: SITE, hasBoard: false, piecesCount: 0 } };
+    }
     let pieces = document.querySelectorAll(".piece");
     let board = null;
     let root = null;
@@ -155,7 +170,7 @@
     }
     attachObserver(board);
     const rect = board.getBoundingClientRect();
-    if (rect.width < 100 || rect.height < 100) {
+    if (rect.width < 260 || rect.height < 260) {
       return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: pieces.length } };
     }
     const myColor = board.classList.contains("flipped") ? "b" : "w";
@@ -174,7 +189,9 @@
       if (pc && f >= 1 && f <= 8 && r >= 1 && r <= 8) grid[(r - 1) * 8 + (f - 1)] = pc;
     }
     const { placement, count } = gridToFen(grid);
-    if (count < 2) return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: count } };
+    if (count < 2 || !placement.includes("K") || !placement.includes("k")) {
+      return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: count } };
+    }
 
     let turn = null, lastMove = null;
     if (document.querySelector(".clock-bottom.clock-player-turn")) turn = myColor;
@@ -230,7 +247,7 @@
     if (!board) return { diag: { kind: "dom_diag", site: SITE, hasBoard: false, piecesCount: 0 } };
     attachObserver(board);
     const rect = board.getBoundingClientRect();
-    if (rect.width < 100 || rect.height < 100) {
+    if (rect.width < 260 || rect.height < 260) {
       return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: 0 } };
     }
     const wrap = board.closest(".cg-wrap");

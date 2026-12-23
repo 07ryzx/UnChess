@@ -24,8 +24,8 @@ impl UpdateChannel {
 
     fn path(self) -> &'static str {
         match self {
-            UpdateChannel::Nightly => "/repos/07ryzx/UnChess/releases/tags/nightly",
-            UpdateChannel::Releases => "/repos/07ryzx/UnChess/releases/latest",
+            UpdateChannel::Nightly => "/repos/7r1ft/UnChess/releases/tags/nightly",
+            UpdateChannel::Releases => "/repos/7r1ft/UnChess/releases/latest",
         }
     }
 }
