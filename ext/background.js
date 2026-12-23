@@ -19,7 +19,7 @@ function getNat() {
 }
 
 async function relay(msg) {
-  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag")) return;
+  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag" && msg.kind !== "tab_hidden")) return;
   const n = getNat();
   if (n) {
     try {
@@ -44,7 +44,7 @@ api.runtime.onConnect.addListener((port) => {
 });
 
 api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag")) return false;
+  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag" && msg.kind !== "tab_hidden")) return false;
   relay(msg).then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
   return true;
 });

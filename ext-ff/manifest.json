@@ -5,6 +5,8 @@
   "description": "Read-only isolated-world board reader for UnChess (Firefox / Zen)",
   "permissions": [
     "*://*.chess.com/*",
+    "*://*.lichess.org/*",
+    "*://*.duolingo.com/*",
     "http://127.0.0.1:47821/*",
     "http://localhost:47821/*"
   ],
@@ -13,7 +15,11 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.chess.com/*"],
+      "matches": [
+        "*://*.chess.com/*",
+        "*://*.lichess.org/*",
+        "*://*.duolingo.com/*"
+      ],
       "js": ["content.js"],
       "run_at": "document_idle"
     }

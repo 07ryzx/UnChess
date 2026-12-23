@@ -539,10 +539,27 @@ impl Position {
 
     pub fn eval(&self) -> i32 {
         let mut score = 0i32;
+        let (mut wb, mut bb) = (0i32, 0i32);
+        let mut wp_file = [0u8; 8];
+        let mut bp_file = [0u8; 8];
+        let mut wp_max_r = [0i32; 8];
+        let mut bp_min_r = [7i32; 8];
+
         for i in 0..64 {
             let Some(p) = self.sq[i] else { continue; };
             let r = i / 8;
             let f = i % 8;
+            if p.kind == PieceKind::Pawn {
+                if p.color == Color::White {
+                    wp_file[f] += 1;
+                    if r as i32 > wp_max_r[f] { wp_max_r[f] = r as i32; }
+                } else {
+                    bp_file[f] += 1;
+                    if (r as i32) < bp_min_r[f] { bp_min_r[f] = r as i32; }
+                }
+            } else if p.kind == PieceKind::Bishop {
+                if p.color == Color::White { wb += 1; } else { bb += 1; }
+            }
             let idx = if p.color == Color::White { r * 8 + f } else { (7 - r) * 8 + f };
             let pst = match p.kind {
                 PieceKind::Pawn => PST_PAWN[idx],
@@ -555,6 +572,47 @@ impl Position {
             let v = VAL[p.kind as usize] + pst;
             if p.color == Color::White { score += v; } else { score -= v; }
         }
+
+        // Bishop pair bonus
+        if wb >= 2 { score += 32; }
+        if bb >= 2 { score -= 32; }
+
+        // Rook open / semi-open file & passed pawns
+        for i in 0..64 {
+            let Some(p) = self.sq[i] else { continue; };
+            let r = (i / 8) as i32;
+            let f = i % 8;
+            if p.kind == PieceKind::Rook {
+                if p.color == Color::White && wp_file[f] == 0 {
+                    score += if bp_file[f] == 0 { 18 } else { 10 };
+                } else if p.color == Color::Black && bp_file[f] == 0 {
+                    score -= if wp_file[f] == 0 { 18 } else { 10 };
+                }
+            } else if p.kind == PieceKind::Pawn {
+                if p.color == Color::White && r >= 3 {
+                    let mut blocked = false;
+                    for df in -1..=1i32 {
+                        let nf = f as i32 + df;
+                        if (0..8).contains(&nf) && bp_file[nf as usize] > 0 && bp_min_r[nf as usize] > r {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    if !blocked { score += [0, 0, 0, 12, 24, 42, 70, 0][r as usize]; }
+                } else if p.color == Color::Black && r <= 4 {
+                    let mut blocked = false;
+                    for df in -1..=1i32 {
+                        let nf = f as i32 + df;
+                        if (0..8).contains(&nf) && wp_file[nf as usize] > 0 && wp_max_r[nf as usize] < r {
+                            blocked = true;
+                            break;
+                        }
+                    }
+                    if !blocked { score -= [0, 70, 42, 24, 12, 0, 0, 0][r as usize]; }
+                }
+            }
+        }
+
         if self.turn == Color::White { score } else { -score }
     }
 }
@@ -582,12 +640,23 @@ pub struct Line {
     pub pv: Vec<Move>,
 }
 
+#[derive(Clone, Copy, Default)]
+struct TTEntry {
+    key: u64,
+    depth: i8,
+    flag: u8, // 1=exact, 2=lower, 3=upper
+    score: i32,
+}
+
+const TT_SIZE: usize = 1 << 16;
+
 struct SearchCtx {
     start: Instant,
     limit_ms: u64,
     nodes: u64,
     aborted: bool,
     killers: [[Option<Move>; 2]; 32],
+    tt: Vec<TTEntry>,
 }
 
 impl SearchCtx {
@@ -637,6 +706,17 @@ fn alphabeta(b: &Position, depth: i32, mut alpha: i32, beta: i32, ply: usize, ct
     if depth <= 0 {
         return qsearch(b, alpha, beta, ctx, 0);
     }
+    let key = b.hash();
+    let tti = (key as usize) & (TT_SIZE - 1);
+    let orig_alpha = alpha;
+    if ply > 0 {
+        let e = ctx.tt[tti];
+        if e.key == key && e.depth as i32 >= depth {
+            if e.flag == 1 { return e.score; }
+            if e.flag == 2 && e.score >= beta { return e.score; }
+            if e.flag == 3 && e.score <= alpha { return e.score; }
+        }
+    }
     let in_chk = b.in_check(b.turn);
     let d = if in_chk && ply < 16 { depth + 1 } else { depth };
     let mut moves = b.legal_moves();
@@ -667,6 +747,7 @@ fn alphabeta(b: &Position, depth: i32, mut alpha: i32, beta: i32, ply: usize, ct
                 ctx.killers[ply][1] = ctx.killers[ply][0];
                 ctx.killers[ply][0] = Some(m);
             }
+            ctx.tt[tti] = TTEntry { key, depth: depth.clamp(0, 120) as i8, flag: 2, score: beta };
             return beta;
         }
         if sc > alpha {
@@ -676,6 +757,8 @@ fn alphabeta(b: &Position, depth: i32, mut alpha: i32, beta: i32, ply: usize, ct
             best_pv.extend(child_pv);
         }
     }
+    let flag = if alpha <= orig_alpha { 3 } else { 1 };
+    ctx.tt[tti] = TTEntry { key, depth: depth.clamp(0, 120) as i8, flag, score: alpha };
     *pv_out = best_pv;
     alpha
 }
@@ -689,6 +772,7 @@ pub fn search_multipv(b: &Position, max_depth: i32, limit_ms: u64, num_lines: us
         nodes: 0,
         aborted: false,
         killers: [[None; 2]; 32],
+        tt: vec![TTEntry::default(); TT_SIZE],
     };
     let mut best_results: Vec<(Move, i32, Vec<Move>)> = Vec::new();
     for depth in 1..=max_depth.max(1) {
@@ -708,7 +792,13 @@ pub fn search_multipv(b: &Position, max_depth: i32, limit_ms: u64, num_lines: us
             iter_res.push((m, sc, pv));
         }
         if ctx.aborted { break; }
-        iter_res.sort_by_key(|x| -x.1);
+        // Strict descending sort with deterministic tie-breaker so #1 is always best & stable
+        iter_res.sort_by(|a, b| {
+            b.1.cmp(&a.1)
+                .then_with(|| a.0.from.cmp(&b.0.from))
+                .then_with(|| a.0.to.cmp(&b.0.to))
+                .then_with(|| a.0.promo.cmp(&b.0.promo))
+        });
         best_results = iter_res;
         if ctx.start.elapsed().as_millis() as u64 >= (limit_ms * 3) / 4 {
             break;
@@ -719,6 +809,12 @@ pub fn search_multipv(b: &Position, max_depth: i32, limit_ms: u64, num_lines: us
         let sc = -b.make_move(m).eval();
         best_results.push((m, sc, vec![m]));
     }
+    best_results.sort_by(|a, b| {
+        b.1.cmp(&a.1)
+            .then_with(|| a.0.from.cmp(&b.0.from))
+            .then_with(|| a.0.to.cmp(&b.0.to))
+            .then_with(|| a.0.promo.cmp(&b.0.promo))
+    });
     best_results
         .into_iter()
         .take(num_lines)
@@ -738,4 +834,28 @@ pub fn search_multipv(b: &Position, max_depth: i32, limit_ms: u64, num_lines: us
             Line { rank: (i + 1) as i32, mv, cp, mate, win, pv }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn multipv_strictly_sorted_best_first() {
+        let pos = Position::from_fen("rnbqkbnr/ppp2ppp/8/3pp3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3").unwrap();
+        let lines = search_multipv(&pos, 5, 600, 3);
+        assert!(lines.len() >= 2);
+        for w in lines.windows(2) {
+            assert!(w[0].win >= w[1].win, "lines not sorted: {} < {}", w[0].win, w[1].win);
+        }
+    }
+
+    #[test]
+    fn finds_mate_in_one() {
+        // White Q on h5, B on c4 -> Qxf7#
+        let pos = Position::from_fen("r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4").unwrap();
+        let lines = search_multipv(&pos, 4, 400, 3);
+        assert_eq!(lines[0].mv.uci(), "h5f7");
+        assert_eq!(lines[0].mate, Some(1));
+    }
 }
