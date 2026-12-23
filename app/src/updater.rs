@@ -8,10 +8,13 @@ use std::ptr::null_mut;
 
 use crate::win::wide;
 
-pub const CURRENT_VERSION: &str = "2.1.0";
+pub const CURRENT_VERSION: &str = "2.2.0";
 pub const BLOCK_SIZE: usize = 4096;
 const REPO_HOST: &str = "api.github.com";
-const REPO_PATH: &str = "/repos/7ryzx/UnChess/releases/latest";
+const REPO_PATHS: [&str; 2] = [
+    "/repos/07ryzx/UnChess/releases/tags/nightly",
+    "/repos/07ryzx/UnChess/releases/latest",
+];
 
 /* ---------- minimal SHA-256 (FIPS 180-4) ---------- */
 
@@ -212,7 +215,7 @@ fn parse_https_url(url: &str) -> Option<(String, u16, String)> {
 fn http_get(url: &str, range: Option<(usize, usize)>) -> Result<(u32, Vec<u8>), String> {
     let (host, port, path) = parse_https_url(url).ok_or_else(|| "invalid URL".to_string())?;
     unsafe {
-        let sess = WinHttpOpen(wide("UnChess-Updater/2.1").as_ptr(), 0, null_mut(), null_mut(), 0);
+        let sess = WinHttpOpen(wide("UnChess-Updater/2.2").as_ptr(), 0, null_mut(), null_mut(), 0);
         if sess.is_null() { return Err("WinHttpOpen failed".into()); }
         let conn = WinHttpConnect(sess, wide(&host).as_ptr(), port, 0);
         if conn.is_null() {
@@ -234,7 +237,7 @@ fn http_get(url: &str, range: Option<(usize, usize)>) -> Result<(u32, Vec<u8>), 
             return Err("WinHttpOpenRequest failed".into());
         }
 
-        let mut hdrs = String::from("Accept: application/vnd.github+json\r\n");
+        let mut hdrs = String::from("Accept: application/vnd.github+json\r\nUser-Agent: UnChess-Updater/2.2\r\nX-GitHub-Api-Version: 2022-11-28\r\n");
         if let Some((start, end)) = range {
             hdrs.push_str(&format!("Range: bytes={start}-{end}\r\n"));
         }
@@ -310,13 +313,19 @@ pub enum UpdateResult {
 }
 
 pub fn check_and_apply_delta() -> UpdateResult {
-    let api_url = format!("https://{REPO_HOST}{REPO_PATH}");
-    let (status, body) = match http_get(&api_url, None) {
-        Ok(r) => r,
-        Err(e) => return UpdateResult::Failed(e),
-    };
-    if status != 200 {
-        return UpdateResult::Failed(format!("GitHub HTTP {status}"));
+    let mut last_err = String::from("no release found");
+    let mut body = Vec::new();
+    let mut ok = false;
+    for path in REPO_PATHS {
+        let api_url = format!("https://{REPO_HOST}{path}");
+        match http_get(&api_url, None) {
+            Ok((200, b)) => { body = b; ok = true; break; }
+            Ok((st, _)) => { last_err = format!("GitHub HTTP {st}"); }
+            Err(e) => { last_err = e; }
+        }
+    }
+    if !ok {
+        return UpdateResult::Failed(last_err);
     }
     let json = String::from_utf8_lossy(&body);
     let remote_tag = find_tag(&json).unwrap_or_default();

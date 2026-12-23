@@ -2,16 +2,15 @@
 
 Native Windows chess overlay (`app/` → `UnChess.exe`) paired with a **read-only, isolated-world DOM reader** (`ext/` & `ext-ff/`). Supports **Chess.com**, **Lichess.org**, and **Duolingo Chess**.
 
-Made by **7ryzx**
+Made by **7r1ft**
 
-## What's New in v2.1.0
+## What's New in v2.2.0
 
-- **Byte-Delta Auto-Updater (`Home` → `Check For Update`)**: Uses 4 KB SHA-256 block manifests (`UnChess.blocks`) and WinHTTP `Range` requests to download and patch **only changed bytes** instead of reinstalling full releases.
-- **Supported-Tab-Only Visibility**: Mod menu, arrows, move badges, and floating button automatically hide the instant you switch to an unsupported tab or New Tab page (`tab_hidden` + stale timeout).
-- **Multi-Site Support**: Works on **Chess.com**, **Lichess.org** (`cg-board` + transform parsing), and **Duolingo Chess** (`aria-label` / `alt` grid mapping).
-- **True Best-Move Sorting & Stable Arrows**: Added a transposition table, bishop pair, passed pawn, and open-file rook evaluation; deterministic tie-breaking; strict best-first sorting (`#1 >= #2 >= #3`); and position-key caching so arrows never flicker/swap.
-- **Redesigned UI**: Cleaner cards, live site indicator, midpoint eval bar, rank pills, and accuracy classification breakdown (`!!`, `!`, `★`, `✓`, `?!`, `?`, `??`).
-- **Enhanced Stealth**: Randomized runtime window classes, empty window title, neutral mutex, board-scoped `MutationObserver`, zero DOM writes, zero `<script>` injection, `WDA_EXCLUDEFROMCAPTURE` (`0x11`), and `WS_EX_NOACTIVATE`.
+- **Solid Non-Transparent UI & Vector Icons**: 100% opaque dark UI with Chess.com-style green pawn **UnChess** logo, `Segoe UI Variable` font stack, vector icons across tabs/toggles/header, and a **Kill UnChess** power button.
+- **Live Preview**: Home tab **Preview** button shows a mini Chess.com board preview with arrows and move classification badge.
+- **Mods Tab**: Filter by `All`, `Chess`, `Lichess`, or `Duolingo`. Includes built-in **Custom Texture**, **Custom Coach (.riv)** file picker, **Coords Pro**, **Sound Pack**, **Minimal Focus**, plus **Add JS Mod (`.js`)**, enable/disable toggles, config, and delete.
+- **Byte-Delta Auto-Updater (`nightly` channel)**: Fixed GitHub API `User-Agent` and `07ryzx/UnChess` repo path (fixes 404). Checks `nightly` tag first with `latest` fallback and downloads only changed 4 KB blocks.
+- **Stronger Engine & More Accurate Move Classification**: Added History Heuristic, Null Move Pruning, TT best-move ordering, doubled/isolated pawn evaluation, king-pair safety guard, and Book move classification (`B`) with consistent depth-7/6 horizon.
 
 ## Build
 

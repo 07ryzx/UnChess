@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod chess;
+mod mods;
 mod openings;
 mod ui;
 mod updater;
@@ -237,6 +238,10 @@ fn spawn_delta_update() {
 }
 
 fn handle_payload(body: &str) -> Option<String> {
+    if body == "__MODS__" {
+        let st = app().lock().unwrap();
+        return Some(mods::to_json(&st.state.mods));
+    }
     if body == "__STATUS__" {
         let now = unsafe { GetTickCount64() };
         let last = LAST_DOM_MS.load(Ordering::Relaxed);
@@ -356,6 +361,8 @@ fn serve_http() {
             let body = String::from_utf8_lossy(&raw[(he + 4)..((he + 4 + clen).min(raw.len()))]);
             let (code, status, reply) = if head.starts_with("OPTIONS ") {
                 (204, "No Content", None)
+            } else if head.starts_with("GET ") && head.contains("/unchess-local/mods") {
+                (200, "OK", handle_payload("__MODS__"))
             } else if head.starts_with("GET ") && head.contains("/unchess-local/") {
                 (200, "OK", handle_payload("__STATUS__"))
             } else if head.starts_with("POST ") && head.contains("/unchess-local/") {
@@ -383,20 +390,22 @@ fn serve_http() {
     }
 }
 
-fn classify_move(loss: f64, gap: f64, is_top: bool, is_sac: bool, is_mate: bool, best_win: f64) -> (&'static str, &'static str, u32) {
-    if is_sac && (is_top || loss <= 1.0) && best_win < 80.0 && gap >= 12.0 {
+fn classify_move(loss: f64, gap: f64, is_top: bool, is_sac: bool, is_mate: bool, best_win: f64, is_book: bool) -> (&'static str, &'static str, u32) {
+    if is_book && loss <= 3.0 {
+        ("book", "B", 0xA88865)
+    } else if is_sac && (is_top || loss <= 1.0) && best_win < 82.0 && gap >= 12.0 {
         ("brilliant", "!!", 0x1BACA6)
-    } else if is_top && ((gap >= 15.0 && best_win < 88.0) || is_mate) {
+    } else if is_top && ((gap >= 14.0 && best_win < 88.0) || is_mate) {
         ("great", "!", 0x5C8BB0)
-    } else if is_top || loss <= 0.5 {
+    } else if is_top || loss <= 0.6 {
         ("best", "\u{2605}", 0x81B64C)
-    } else if loss <= 2.0 {
+    } else if loss <= 2.2 {
         ("excellent", "\u{2713}", 0x96BC4B)
-    } else if loss <= 5.0 {
+    } else if loss <= 5.5 {
         ("good", "\u{2713}", 0x96AF8B)
-    } else if loss <= 10.0 {
+    } else if loss <= 11.0 {
         ("inaccuracy", "?!", 0xF7C631)
-    } else if loss <= 20.0 {
+    } else if loss <= 22.0 {
         ("mistake", "?", 0xE6912C)
     } else {
         ("blunder", "??", 0xCA3431)
@@ -439,12 +448,14 @@ fn engine_loop() {
         let (bbox, pos, my_color, played_mv, site, changed) = {
             let guard = dom().lock().unwrap();
             let Some(ref d) = *guard else { continue; };
-            if d.coach_blocked {
+            if d.coach_blocked || !d.pos.has_both_kings() {
+                let blocked = d.coach_blocked;
                 drop(guard);
                 let mut st = app().lock().unwrap();
                 st.state.arrows.clear();
                 st.state.rows.clear();
-                st.state.status = "Disabled in Play with Coach".into();
+                st.state.badge.active = false;
+                st.state.status = if blocked { "Disabled in Play with Coach".into() } else { "Waiting for live game\u{2026}".into() };
                 st.state.rev = st.state.rev.wrapping_add(1);
                 continue;
             }
@@ -488,7 +499,7 @@ fn engine_loop() {
                     let loss = if let Some(p) = played {
                         (best.win - p.win).max(0.0)
                     } else {
-                        let opp = chess::search_multipv(&pos, 5, 220, 1);
+                        let opp = chess::search_multipv(&pos, 6, 380, 1);
                         let after = opp.first().map(|l| 100.0 - l.win).unwrap_or(best.win);
                         (best.win - after).max(0.0)
                     };
@@ -499,11 +510,15 @@ fn engine_loop() {
                     let mv_v = pb.sq[mv.from as usize].map(|p| val(p.kind)).unwrap_or(0);
                     let cp_v = pb.sq[mv.to as usize].map(|p| val(p.kind)).unwrap_or(0);
                     let is_sac = pos.is_attacked(mv.to, pos.turn) && mv_v >= 3 && mv_v > cp_v;
-                    let (key, sym, col) = classify_move(loss, gap, is_top, is_sac, best.mate.is_some(), best.win);
+                    let is_book = openings::lookup(pb, Category::Gambit, 0) == Some(mv)
+                        || openings::lookup(pb, Category::Defense, 0) == Some(mv)
+                        || openings::lookup(pb, Category::Strategy, 0) == Some(mv);
+                    let (key, sym, col) = classify_move(loss, gap, is_top, is_sac, best.mate.is_some(), best.win, is_book);
                     match key {
                         "brilliant" => counts.brilliant += 1,
                         "great" => counts.great += 1,
                         "best" => counts.best += 1,
+                        "book" => counts.book += 1,
                         "excellent" | "good" => counts.good += 1,
                         "inaccuracy" => counts.inaccuracy += 1,
                         "mistake" => counts.mistake += 1,
@@ -552,7 +567,7 @@ fn engine_loop() {
                     std::thread::sleep(Duration::from_millis(delay));
                 }
                 prev_class = if mc_en {
-                    if eff_d >= 6 { found.clone() } else { chess::search_multipv(&pos, 6, 280, 3) }
+                    if eff_d >= 7 { found.clone() } else { chess::search_multipv(&pos, 7, 450, 3) }
                 } else {
                     Vec::new()
                 };
@@ -614,7 +629,7 @@ fn engine_loop() {
         let phase_lbl = if cnt >= 26 && np >= 10 { "Opening" } else if np <= 4 { "Endgame" } else { "Middlegame" };
 
         let cols = if my_turn { [0x81B64Cu32, 0x5B9BD5, 0x989795] } else { [0xE0524Fu32, 0xE69F45, 0x989795] };
-        let look = [(0.115, 0.88, 0.14, 0.26), (0.075, 0.58, 0.12, 0.24), (0.060, 0.40, 0.10, 0.22)];
+        let look = [(0.115, 1.0, 0.14, 0.26), (0.078, 0.92, 0.12, 0.24), (0.062, 0.85, 0.10, 0.22)];
         let max_show = if best_only { 1 } else { 3 };
         let mut arrows = Vec::new();
         if active_turn && show_arrows {
@@ -701,23 +716,37 @@ fn hit_test(hwnd: HWND, x: i32, y: i32) -> Hit {
     unsafe { GetClientRect(hwnd, &mut r); }
     let fw = (r.right - r.left) as f32;
     let fh = (r.bottom - r.top) as f32;
-    let (sc, tab, pk_open, has_note) = {
+    let (sc, s_snap) = {
         let st = app().lock().unwrap();
-        (st.scale as f32, st.state.active_tab, st.state.picker_open, !st.state.note.is_empty())
+        (st.scale as f32, st.state.clone())
     };
-    let b = ui::compute_hits(fw, sc, fh, has_note);
+    let b = ui::compute_hits(&s_snap, fw, sc, fh);
     let (fx, fy) = (x as f32, y as f32);
+    if ui::in_rect(&b.kill, fx, fy) { return Hit::Kill; }
     if ui::in_rect(&b.close, fx, fy) { return Hit::Close; }
-    if ui::in_rect(&b.tab_home, fx, fy) { return Hit::TabHome; }
-    if ui::in_rect(&b.tab_chess, fx, fy) { return Hit::TabChess; }
-    if ui::in_rect(&b.tab_cheats, fx, fy) { return Hit::TabCheats; }
-    if tab == 0 {
+    if ui::in_rect(&b.tabs[0], fx, fy) { return Hit::TabHome; }
+    if ui::in_rect(&b.tabs[1], fx, fy) { return Hit::TabChess; }
+    if ui::in_rect(&b.tabs[2], fx, fy) { return Hit::TabCheats; }
+    if ui::in_rect(&b.tabs[3], fx, fy) { return Hit::TabMods; }
+    if s_snap.active_tab == 0 {
         if ui::in_rect(&b.hero, fx, fy) { return Hit::HeroToggle; }
+        if ui::in_rect(&b.preview_btn, fx, fy) { return Hit::PreviewToggle; }
         if ui::in_rect(&b.check_update, fx, fy) { return Hit::CheckUpdate; }
-    } else if tab == 1 {
+    } else if s_snap.active_tab == 1 {
         if ui::in_rect(&b.move_class, fx, fy) { return Hit::MoveClassToggle; }
         if ui::in_rect(&b.reset_stats, fx, fy) { return Hit::ResetStats; }
-    } else if pk_open {
+    } else if s_snap.active_tab == 3 {
+        if ui::in_rect(&b.mod_filters[0], fx, fy) { return Hit::ModFilterAll; }
+        if ui::in_rect(&b.mod_filters[1], fx, fy) { return Hit::ModFilterChess; }
+        if ui::in_rect(&b.mod_filters[2], fx, fy) { return Hit::ModFilterLichess; }
+        if ui::in_rect(&b.mod_filters[3], fx, fy) { return Hit::ModFilterDuolingo; }
+        if ui::in_rect(&b.mod_add, fx, fy) { return Hit::ModAdd; }
+        for (idx, tr, cr, dr) in &b.mod_rows {
+            if ui::in_rect(tr, fx, fy) { return Hit::ModToggle(*idx); }
+            if ui::in_rect(cr, fx, fy) { return Hit::ModConfig(*idx); }
+            if ui::in_rect(dr, fx, fy) { return Hit::ModDelete(*idx); }
+        }
+    } else if s_snap.picker_open {
         if ui::in_rect(&b.pk_gambit, fx, fy) { return Hit::PkGambit; }
         if ui::in_rect(&b.pk_defense, fx, fy) { return Hit::PkDefense; }
         if ui::in_rect(&b.pk_strategy, fx, fy) { return Hit::PkStrategy; }
@@ -747,7 +776,8 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
             ScreenToClient(hwnd, &mut p);
             let sc = app().lock().unwrap().scale as f32;
             if (p.y as f32) <= ui::HEAD_H * sc {
-                if hit_test(hwnd, p.x, p.y) == Hit::Close { return HTCLIENT; }
+                let h = hit_test(hwnd, p.x, p.y);
+                if h == Hit::Close || h == Hit::Kill { return HTCLIENT; }
                 return HTCAPTION;
             }
             HTCLIENT
@@ -780,8 +810,45 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
             let y = ((lp >> 16) & 0xFFFF) as i16 as i32;
             let t = hit_test(hwnd, x, y);
             if t == Hit::None { return 0; }
+            if t == Hit::Kill {
+                PostQuitMessage(0);
+                return 0;
+            }
             if t == Hit::CheckUpdate {
                 spawn_delta_update();
+                return 0;
+            }
+            if t == Hit::ModAdd {
+                if let Some(path) = pick_file(hwnd, "Select JS Mod", &[("JavaScript (*.js)", "*.js"), ("All Files", "*.*")]) {
+                    let mut st = app().lock().unwrap();
+                    mods::add_js_mod(&mut st.state.mods, &path);
+                    st.state.rev = st.state.rev.wrapping_add(1);
+                }
+                render_all(true);
+                return 0;
+            }
+            if let Hit::ModConfig(idx) = t {
+                let kind = app().lock().unwrap().state.mods.get(idx).map(|m| m.cfg_kind.clone()).unwrap_or_default();
+                if kind == "riv" {
+                    if let Some(path) = pick_file(hwnd, "Select Rive Coach (.riv)", &[("Rive Animation (*.riv)", "*.riv"), ("All Files", "*.*")]) {
+                        let fname = std::path::Path::new(&path).file_name().and_then(|s| s.to_str()).unwrap_or("custom.riv").to_string();
+                        let mut st = app().lock().unwrap();
+                        if let Some(m) = st.state.mods.get_mut(idx) {
+                            m.cfg_value = fname;
+                            m.js_path = path;
+                        }
+                        mods::save_mods(&st.state.mods);
+                        st.state.rev = st.state.rev.wrapping_add(1);
+                    }
+                } else {
+                    let mut st = app().lock().unwrap();
+                    if let Some(m) = st.state.mods.get_mut(idx) {
+                        mods::cycle_preset(m);
+                    }
+                    mods::save_mods(&st.state.mods);
+                    st.state.rev = st.state.rev.wrapping_add(1);
+                }
+                render_all(true);
                 return 0;
             }
             {
@@ -791,7 +858,9 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                     Hit::TabHome => st.state.active_tab = 0,
                     Hit::TabChess => st.state.active_tab = 1,
                     Hit::TabCheats => st.state.active_tab = 2,
+                    Hit::TabMods => st.state.active_tab = 3,
                     Hit::HeroToggle => st.state.enabled = !st.state.enabled,
+                    Hit::PreviewToggle => st.state.preview_open = !st.state.preview_open,
                     Hit::MoveClassToggle => st.state.move_class = !st.state.move_class,
                     Hit::ResetStats => {
                         st.state.accuracy = 100;
@@ -820,11 +889,23 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                         st.state.book_idx = i;
                         st.state.picker_open = false;
                     }
+                    Hit::ModFilterAll => st.state.mod_filter = mods::ModFilter::All,
+                    Hit::ModFilterChess => st.state.mod_filter = mods::ModFilter::Chess,
+                    Hit::ModFilterLichess => st.state.mod_filter = mods::ModFilter::Lichess,
+                    Hit::ModFilterDuolingo => st.state.mod_filter = mods::ModFilter::Duolingo,
+                    Hit::ModToggle(i) => {
+                        if let Some(m) = st.state.mods.get_mut(i) { m.enabled = !m.enabled; }
+                        mods::save_mods(&st.state.mods);
+                    }
+                    Hit::ModDelete(i) => {
+                        if i < st.state.mods.len() { st.state.mods.remove(i); }
+                        mods::save_mods(&st.state.mods);
+                    }
                     Hit::CopyFen => {
                         let f = st.state.fen.clone();
                         if !f.is_empty() { copy_clipboard(&f); st.state.note = "FEN copied".into(); }
                     }
-                    Hit::None | Hit::CheckUpdate => {}
+                    Hit::None | Hit::Kill | Hit::CheckUpdate | Hit::ModAdd | Hit::ModConfig(_) => {}
                 }
                 st.hover = Hit::None;
                 st.state.rev = st.state.rev.wrapping_add(1);
@@ -1038,6 +1119,7 @@ fn main() {
             st.panel_hwnd = panel;
             st.fab_hwnd = fab;
             st.scale = scale;
+            st.state.mods = mods::load_mods();
             apply_affinity(&mut st);
         }
 

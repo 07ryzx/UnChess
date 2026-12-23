@@ -537,6 +537,21 @@ impl Position {
             .collect()
     }
 
+    pub fn has_both_kings(&self) -> bool {
+        let mut wk = false;
+        let mut bk = false;
+        for p in self.sq.iter().flatten() {
+            if p.kind == PieceKind::King {
+                if p.color == Color::White { wk = true; } else { bk = true; }
+            }
+        }
+        wk && bk
+    }
+
+    pub fn has_non_pawn(&self, side: Color) -> bool {
+        self.sq.iter().flatten().any(|p| p.color == side && p.kind != PieceKind::Pawn && p.kind != PieceKind::King)
+    }
+
     pub fn eval(&self) -> i32 {
         let mut score = 0i32;
         let (mut wb, mut bb) = (0i32, 0i32);
@@ -574,8 +589,18 @@ impl Position {
         }
 
         // Bishop pair bonus
-        if wb >= 2 { score += 32; }
-        if bb >= 2 { score -= 32; }
+        if wb >= 2 { score += 36; }
+        if bb >= 2 { score -= 36; }
+
+        // Doubled & isolated pawn penalties
+        for f in 0..8 {
+            if wp_file[f] > 1 { score -= 14 * (wp_file[f] as i32 - 1); }
+            if bp_file[f] > 1 { score += 14 * (bp_file[f] as i32 - 1); }
+            let w_iso = wp_file[f] > 0 && (f == 0 || wp_file[f - 1] == 0) && (f == 7 || wp_file[f + 1] == 0);
+            let b_iso = bp_file[f] > 0 && (f == 0 || bp_file[f - 1] == 0) && (f == 7 || bp_file[f + 1] == 0);
+            if w_iso { score -= 12 * wp_file[f] as i32; }
+            if b_iso { score += 12 * bp_file[f] as i32; }
+        }
 
         // Rook open / semi-open file & passed pawns
         for i in 0..64 {
@@ -584,9 +609,9 @@ impl Position {
             let f = i % 8;
             if p.kind == PieceKind::Rook {
                 if p.color == Color::White && wp_file[f] == 0 {
-                    score += if bp_file[f] == 0 { 18 } else { 10 };
+                    score += if bp_file[f] == 0 { 20 } else { 11 };
                 } else if p.color == Color::Black && bp_file[f] == 0 {
-                    score -= if wp_file[f] == 0 { 18 } else { 10 };
+                    score -= if wp_file[f] == 0 { 20 } else { 11 };
                 }
             } else if p.kind == PieceKind::Pawn {
                 if p.color == Color::White && r >= 3 {
@@ -598,7 +623,7 @@ impl Position {
                             break;
                         }
                     }
-                    if !blocked { score += [0, 0, 0, 12, 24, 42, 70, 0][r as usize]; }
+                    if !blocked { score += [0, 0, 0, 14, 28, 48, 80, 0][r as usize]; }
                 } else if p.color == Color::Black && r <= 4 {
                     let mut blocked = false;
                     for df in -1..=1i32 {
@@ -608,7 +633,7 @@ impl Position {
                             break;
                         }
                     }
-                    if !blocked { score -= [0, 70, 42, 24, 12, 0, 0, 0][r as usize]; }
+                    if !blocked { score -= [0, 80, 48, 28, 14, 0, 0, 0][r as usize]; }
                 }
             }
         }
@@ -646,6 +671,8 @@ struct TTEntry {
     depth: i8,
     flag: u8, // 1=exact, 2=lower, 3=upper
     score: i32,
+    best_from: u8,
+    best_to: u8,
 }
 
 const TT_SIZE: usize = 1 << 16;
@@ -656,6 +683,7 @@ struct SearchCtx {
     nodes: u64,
     aborted: bool,
     killers: [[Option<Move>; 2]; 32],
+    history: [[[i32; 64]; 64]; 2],
     tt: Vec<TTEntry>,
 }
 
@@ -669,7 +697,8 @@ impl SearchCtx {
     }
 }
 
-fn score_move(b: &Position, m: Move, killers: [Option<Move>; 2]) -> i32 {
+fn score_move(b: &Position, m: Move, killers: [Option<Move>; 2], tt_mv: Option<(u8, u8)>, hist: &[[i32; 64]; 64]) -> i32 {
+    if tt_mv == Some((m.from, m.to)) { return 1_000_000; }
     let mut s = 0;
     if let Some(vic) = b.sq[m.to as usize] {
         let att = b.sq[m.from as usize].map(|p| VAL[p.kind as usize]).unwrap_or(100);
@@ -678,6 +707,7 @@ fn score_move(b: &Position, m: Move, killers: [Option<Move>; 2]) -> i32 {
     if m.promo != 0 { s += 90_000 + m.promo as i32 * 100; }
     if killers[0] == Some(m) { s += 50_000; }
     else if killers[1] == Some(m) { s += 40_000; }
+    else { s += hist[m.from as usize][m.to as usize].min(30_000); }
     s
 }
 
@@ -688,7 +718,8 @@ fn qsearch(b: &Position, mut alpha: i32, beta: i32, ctx: &mut SearchCtx, ply: us
     if stand > alpha { alpha = stand; }
     if ply >= 6 { return alpha; }
     let mut caps = b.pseudo_moves(true);
-    caps.sort_by_key(|&m| -score_move(b, m, [None, None]));
+    let side = b.turn as usize;
+    caps.sort_by_key(|&m| -score_move(b, m, [None, None], None, &ctx.history[side]));
     let us = b.turn;
     for m in caps {
         let next = b.make_move(m);
@@ -709,24 +740,42 @@ fn alphabeta(b: &Position, depth: i32, mut alpha: i32, beta: i32, ply: usize, ct
     let key = b.hash();
     let tti = (key as usize) & (TT_SIZE - 1);
     let orig_alpha = alpha;
+    let mut tt_mv = None;
     if ply > 0 {
         let e = ctx.tt[tti];
-        if e.key == key && e.depth as i32 >= depth {
-            if e.flag == 1 { return e.score; }
-            if e.flag == 2 && e.score >= beta { return e.score; }
-            if e.flag == 3 && e.score <= alpha { return e.score; }
+        if e.key == key {
+            tt_mv = Some((e.best_from, e.best_to));
+            if e.depth as i32 >= depth {
+                if e.flag == 1 { return e.score; }
+                if e.flag == 2 && e.score >= beta { return e.score; }
+                if e.flag == 3 && e.score <= alpha { return e.score; }
+            }
         }
     }
     let in_chk = b.in_check(b.turn);
     let d = if in_chk && ply < 16 { depth + 1 } else { depth };
+
+    // Null Move Pruning (significant tactical depth boost)
+    if !in_chk && d >= 3 && ply > 0 && beta < 28_000 && b.has_non_pawn(b.turn) {
+        let mut null_b = b.clone();
+        null_b.turn = b.turn.flip();
+        null_b.ep = None;
+        let mut dummy = Vec::new();
+        let sc = -alphabeta(&null_b, d - 3, -beta, -beta + 1, ply + 1, ctx, &mut dummy);
+        if ctx.aborted { return 0; }
+        if sc >= beta { return beta; }
+    }
+
     let mut moves = b.legal_moves();
     if moves.is_empty() {
         return if in_chk { -30_000 + ply as i32 } else { 0 };
     }
     let k = ctx.killers[ply.min(31)];
-    moves.sort_by_key(|&m| -score_move(b, m, k));
+    let side = b.turn as usize;
+    moves.sort_by_key(|&m| -score_move(b, m, k, tt_mv, &ctx.history[side]));
 
     let mut best_pv = Vec::new();
+    let mut best_mv = moves[0];
     for (idx, m) in moves.into_iter().enumerate() {
         let next = b.make_move(m);
         let mut child_pv = Vec::new();
@@ -746,19 +795,21 @@ fn alphabeta(b: &Position, depth: i32, mut alpha: i32, beta: i32, ply: usize, ct
             if b.sq[m.to as usize].is_none() && ply < 32 {
                 ctx.killers[ply][1] = ctx.killers[ply][0];
                 ctx.killers[ply][0] = Some(m);
+                ctx.history[side][m.from as usize][m.to as usize] += depth * depth;
             }
-            ctx.tt[tti] = TTEntry { key, depth: depth.clamp(0, 120) as i8, flag: 2, score: beta };
+            ctx.tt[tti] = TTEntry { key, depth: depth.clamp(0, 120) as i8, flag: 2, score: beta, best_from: m.from, best_to: m.to };
             return beta;
         }
         if sc > alpha {
             alpha = sc;
+            best_mv = m;
             best_pv.clear();
             best_pv.push(m);
             best_pv.extend(child_pv);
         }
     }
     let flag = if alpha <= orig_alpha { 3 } else { 1 };
-    ctx.tt[tti] = TTEntry { key, depth: depth.clamp(0, 120) as i8, flag, score: alpha };
+    ctx.tt[tti] = TTEntry { key, depth: depth.clamp(0, 120) as i8, flag, score: alpha, best_from: best_mv.from, best_to: best_mv.to };
     *pv_out = best_pv;
     alpha
 }
@@ -772,6 +823,7 @@ pub fn search_multipv(b: &Position, max_depth: i32, limit_ms: u64, num_lines: us
         nodes: 0,
         aborted: false,
         killers: [[None; 2]; 32],
+        history: [[[0i32; 64]; 64]; 2],
         tt: vec![TTEntry::default(); TT_SIZE],
     };
     let mut best_results: Vec<(Move, i32, Vec<Move>)> = Vec::new();

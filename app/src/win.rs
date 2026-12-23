@@ -362,6 +362,84 @@ pub fn copy_clipboard(text: &str) {
     }
 }
 
+#[link(name = "comdlg32")]
+extern "system" {
+    fn GetOpenFileNameW(lpofn: *mut OPENFILENAMEW) -> BOOL;
+}
+
+#[repr(C)]
+struct OPENFILENAMEW {
+    lStructSize: DWORD,
+    hwndOwner: HWND,
+    hInstance: HINSTANCE,
+    lpstrFilter: *const u16,
+    lpstrCustomFilter: *mut u16,
+    nMaxCustFilter: DWORD,
+    nFilterIndex: DWORD,
+    lpstrFile: *mut u16,
+    nMaxFile: DWORD,
+    lpstrFileTitle: *mut u16,
+    nMaxFileTitle: DWORD,
+    lpstrInitialDir: *const u16,
+    lpstrTitle: *const u16,
+    Flags: DWORD,
+    nFileOffset: u16,
+    nFileExtension: u16,
+    lpstrDefExt: *const u16,
+    lCustData: LPARAM,
+    lpfnHook: *mut c_void,
+    lpTemplateName: *const u16,
+    pvReserved: *mut c_void,
+    dwReserved: DWORD,
+    FlagsEx: DWORD,
+}
+
+pub fn pick_file(owner: HWND, title: &str, filter_pairs: &[(&str, &str)]) -> Option<String> {
+    let mut filter = Vec::<u16>::new();
+    for &(label, pat) in filter_pairs {
+        filter.extend(label.encode_utf16());
+        filter.push(0);
+        filter.extend(pat.encode_utf16());
+        filter.push(0);
+    }
+    filter.push(0);
+    let mut file_buf = vec![0u16; 520];
+    let title_w = wide(title);
+    let mut ofn = OPENFILENAMEW {
+        lStructSize: std::mem::size_of::<OPENFILENAMEW>() as DWORD,
+        hwndOwner: owner,
+        hInstance: null_mut(),
+        lpstrFilter: filter.as_ptr(),
+        lpstrCustomFilter: null_mut(),
+        nMaxCustFilter: 0,
+        nFilterIndex: 1,
+        lpstrFile: file_buf.as_mut_ptr(),
+        nMaxFile: file_buf.len() as DWORD,
+        lpstrFileTitle: null_mut(),
+        nMaxFileTitle: 0,
+        lpstrInitialDir: null_mut(),
+        lpstrTitle: title_w.as_ptr(),
+        Flags: 0x00080000 | 0x00001000 | 0x00000008, // EXPLORER | FILEMUSTEXIST | NOCHANGEDIR
+        nFileOffset: 0,
+        nFileExtension: 0,
+        lpstrDefExt: null_mut(),
+        lCustData: 0,
+        lpfnHook: null_mut(),
+        lpTemplateName: null_mut(),
+        pvReserved: null_mut(),
+        dwReserved: 0,
+        FlagsEx: 0,
+    };
+    unsafe {
+        if GetOpenFileNameW(&mut ofn) != 0 {
+            let end = file_buf.iter().position(|&c| c == 0).unwrap_or(file_buf.len());
+            Some(String::from_utf16_lossy(&file_buf[..end]))
+        } else {
+            None
+        }
+    }
+}
+
 pub fn register_native_host(ext_id: &str) {
     let Ok(exe) = std::env::current_exe() else { return; };
     let Ok(local) = std::env::var("LOCALAPPDATA") else { return; };
