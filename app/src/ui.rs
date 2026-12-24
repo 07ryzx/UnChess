@@ -131,6 +131,7 @@ pub struct UiState {
     pub update_status: String,
     pub update_busy: bool,
     pub update_channel: crate::updater::UpdateChannel,
+    pub discord_rpc: bool,
     pub rows: Vec<Row>,
     pub arrows: Vec<Arrow>,
     pub badge: Badge,
@@ -181,6 +182,7 @@ impl Default for UiState {
             update_status: format!("v{CURRENT_VERSION} \u{00B7} nightly"),
             update_busy: false,
             update_channel: crate::updater::UpdateChannel::Nightly,
+            discord_rpc: true,
             rows: Vec::new(),
             arrows: Vec::new(),
             badge: Badge::default(),
@@ -199,6 +201,7 @@ pub enum Hit {
     TabCheats,
     TabMods,
     HeroToggle,
+    DiscordRpcToggle,
     CheckUpdate,
     UpdateChannelToggle,
     Website,
@@ -244,6 +247,7 @@ pub struct HitBoxes {
     pub close: RectF,
     pub tabs: [RectF; 4],
     pub hero: RectF,
+    pub discord_rpc: RectF,
     pub check_update: RectF,
     pub update_channel: RectF,
     pub website: RectF,
@@ -290,7 +294,7 @@ pub fn filtered_mod_indices(s: &UiState) -> Vec<usize> {
 pub fn panel_height_css(s: &UiState) -> f32 {
     let mut h = HEAD_H + TABS_H;
     if s.active_tab == 0 {
-        return h + 186.0;
+        return h + 216.0;
     }
     if s.active_tab == 1 {
         return h + 150.0;
@@ -338,10 +342,11 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
     ];
     let body_top = head_h + tabs_h;
     let hero = RectF { x: pad, y: body_top + 11.0 * sc, width: fw - pad * 2.0, height: 34.0 * sc };
+    let discord_rpc = RectF { x: pad, y: body_top + 109.0 * sc, width: fw - pad * 2.0, height: 24.0 * sc };
     let ch_sz = 28.0 * sc;
-    let check_update = RectF { x: pad, y: body_top + 112.0 * sc, width: fw - pad * 2.0 - ch_sz * 2.0 - 10.0 * sc, height: ch_sz };
-    let update_channel = RectF { x: check_update.x + check_update.width + 5.0 * sc, y: body_top + 112.0 * sc, width: ch_sz, height: ch_sz };
-    let website = RectF { x: update_channel.x + ch_sz + 5.0 * sc, y: body_top + 112.0 * sc, width: ch_sz, height: ch_sz };
+    let check_update = RectF { x: pad, y: body_top + 140.0 * sc, width: fw - pad * 2.0 - ch_sz * 2.0 - 10.0 * sc, height: ch_sz };
+    let update_channel = RectF { x: check_update.x + check_update.width + 5.0 * sc, y: body_top + 140.0 * sc, width: ch_sz, height: ch_sz };
+    let website = RectF { x: update_channel.x + ch_sz + 5.0 * sc, y: body_top + 140.0 * sc, width: ch_sz, height: ch_sz };
 
     let move_class = RectF { x: pad, y: body_top + 12.0 * sc, width: fw - pad * 2.0, height: 28.0 * sc };
     let reset_stats = RectF { x: pad, y: body_top + 114.0 * sc, width: fw - pad * 2.0, height: 24.0 * sc };
@@ -405,7 +410,7 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
     let cfg_done = RectF { x: pad + cfw + 6.0 * sc, y: fh - 34.0 * sc, width: cfw, height: 25.0 * sc };
 
     HitBoxes {
-        kill, close, tabs, hero, check_update, update_channel, website, move_class, reset_stats,
+        kill, close, tabs, hero, discord_rpc, check_update, update_channel, website, move_class, reset_stats,
         opp: RectF { x: pad, y: top_y, width: btn_w, height: btn_h },
         arrows: RectF { x: pad + btn_w + gap_x, y: top_y, width: btn_w, height: btn_h },
         shot: RectF { x: pad, y: bot_y, width: btn_w, height: btn_h },
@@ -568,32 +573,27 @@ unsafe fn text(g: *mut c_void, s: &str, size: f32, bold: bool, col: u32, x: f32,
 /* ---------- Custom Vector Logo & Clean Icons ---------- */
 
 unsafe fn draw_unchess_logo(g: *mut c_void, x: f32, y: f32, sz: f32, _active: bool) {
-    // Flat minimalistic Chess.com default 2x2 chessboard + outlined green rook (zero gradients)
+    // Improved flat minimalistic Chess.com 2x2 chessboard + tapered outlined green rook
     let cream: u32 = 0xFFEEEED2;
     let board_g: u32 = 0xFF769656;
-    let outline: u32 = 0xFF4E7837;
-    let r = sz * 0.18;
+    let outline: u32 = 0xFF456B2E;
+    let r = sz * 0.20;
     let half = sz * 0.5;
 
-    // Base rounded square in cream
     fill_rr(g, cream, x, y, sz, sz, r);
-    // Top-right green square clipped to rounded square
     GdipSetClipRect(g, x + half, y, half + 1.0, half, 0);
     fill_rr(g, board_g, x, y, sz, sz, r);
     GdipResetClip(g);
-    // Bottom-left green square clipped to rounded square
     GdipSetClipRect(g, x, y + half, half, half + 1.0, 0);
     fill_rr(g, board_g, x, y, sz, sz, r);
     GdipResetClip(g);
-    // Crisp flat outer border
-    stroke_rr(g, outline, (sz * 0.045).max(1.0), x + 0.5, y + 0.5, sz - 1.0, sz - 1.0, r);
+    stroke_rr(g, outline, (sz * 0.048).max(1.0), x + 0.5, y + 0.5, sz - 1.0, sz - 1.0, r);
 
-    // Outlined green rook (coords normalized from 256x256 SVG)
     let pts: [(f32, f32); 20] = [
-        (68.0, 50.0), (94.0, 50.0), (94.0, 76.0), (115.0, 76.0), (115.0, 50.0),
-        (141.0, 50.0), (141.0, 76.0), (162.0, 76.0), (162.0, 50.0), (188.0, 50.0),
-        (188.0, 98.0), (166.0, 116.0), (166.0, 170.0), (186.0, 186.0), (186.0, 206.0),
-        (70.0, 206.0), (70.0, 186.0), (90.0, 170.0), (90.0, 116.0), (68.0, 98.0),
+        (72.0, 48.0), (96.0, 48.0), (96.0, 76.0), (116.0, 76.0), (116.0, 48.0),
+        (140.0, 48.0), (140.0, 76.0), (160.0, 76.0), (160.0, 48.0), (184.0, 48.0),
+        (184.0, 94.0), (166.0, 112.0), (160.0, 168.0), (184.0, 186.0), (184.0, 206.0),
+        (72.0, 206.0), (72.0, 186.0), (96.0, 168.0), (90.0, 112.0), (72.0, 94.0),
     ];
     let k = sz / 256.0;
     let mut p = null_mut();
@@ -610,12 +610,12 @@ unsafe fn draw_unchess_logo(g: *mut c_void, x: f32, y: f32, sz: f32, _active: bo
     GdipFillPath(g, br, p);
     GdipDeleteBrush(br);
     let mut pen = null_mut();
-    GdipCreatePen1(outline, (12.0 * k).max(1.1), 2, &mut pen);
+    GdipCreatePen1(outline, (12.0 * k).max(1.15), 2, &mut pen);
     GdipSetPenLineJoin(pen, 2);
     GdipDrawPath(g, pen, p);
     GdipDeletePath(p);
-    GdipDrawLine(g, pen, x + 90.0 * k, y + 116.0 * k, x + 166.0 * k, y + 116.0 * k);
-    GdipDrawLine(g, pen, x + 90.0 * k, y + 170.0 * k, x + 166.0 * k, y + 170.0 * k);
+    GdipDrawLine(g, pen, x + 90.0 * k, y + 112.0 * k, x + 166.0 * k, y + 112.0 * k);
+    GdipDrawLine(g, pen, x + 96.0 * k, y + 168.0 * k, x + 160.0 * k, y + 168.0 * k);
     GdipDeletePen(pen);
 }
 
@@ -1019,6 +1019,18 @@ pub unsafe fn render_panel(
                     text(g, k, 9.5 * sc, false, C_TEXT_M, pad + 9.0 * sc, ry, 80.0 * sc, 15.0 * sc, 0);
                     text(g, v, 9.5 * sc, true, vc, pad + 90.0 * sc, ry, fw - pad * 2.0 - 99.0 * sc, 15.0 * sc, 2);
                 }
+
+                // Discord RPC toggle (default ON)
+                fill_rr(g, if s.discord_rpc { C_ON_G_BG } else if hover == Hit::DiscordRpcToggle { C_BTN_HOV } else { C_CARD }, b.discord_rpc.x, b.discord_rpc.y, b.discord_rpc.width, b.discord_rpc.height, 5.0 * sc);
+                stroke_rr(g, if s.discord_rpc { C_ON_G_BD } else { C_BORDER }, 1.0, b.discord_rpc.x, b.discord_rpc.y, b.discord_rpc.width, b.discord_rpc.height, 5.0 * sc);
+                text(g, "Discord RPC", 9.8 * sc, true, if s.discord_rpc { C_GREEN_HI } else { C_TEXT_S }, b.discord_rpc.x + 10.0 * sc, b.discord_rpc.y, 160.0 * sc, b.discord_rpc.height, 0);
+                let dr_sw_w = 30.0 * sc;
+                let dr_sw_h = 15.0 * sc;
+                let dr_sw_x = b.discord_rpc.x + b.discord_rpc.width - dr_sw_w - 7.0 * sc;
+                let dr_sw_y = b.discord_rpc.y + (b.discord_rpc.height - dr_sw_h) / 2.0;
+                fill_rr(g, if s.discord_rpc { C_GREEN } else { C_TRACK }, dr_sw_x, dr_sw_y, dr_sw_w, dr_sw_h, 7.5 * sc);
+                let dr_kx = if s.discord_rpc { dr_sw_x + dr_sw_w - 13.0 * sc } else { dr_sw_x + 2.0 * sc };
+                fill_circle(g, C_TEXT_W, dr_kx, dr_sw_y + 2.0 * sc, 11.0 * sc, 11.0 * sc);
 
                 // Neutral / Green Check For Update button + icon-only channel switch (nightly / releases)
                 fill_rr(g, if s.update_busy { C_ON_G_BG } else if hover == Hit::CheckUpdate { C_BTN_HOV } else { C_BTN }, b.check_update.x, b.check_update.y, b.check_update.width, b.check_update.height, 5.0 * sc);

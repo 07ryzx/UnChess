@@ -1,6 +1,7 @@
 #![windows_subsystem = "windows"]
 
 mod chess;
+mod discord;
 mod mods;
 mod openings;
 mod ui;
@@ -80,6 +81,7 @@ static APP: OnceLock<Mutex<App>> = OnceLock::new();
 static DOM: OnceLock<Mutex<Option<DomSnap>>> = OnceLock::new();
 static ENGINE_WAKE: OnceLock<Mutex<Option<std::thread::Thread>>> = OnceLock::new();
 static LAST_DOM_MS: AtomicU64 = AtomicU64::new(0);
+static LAST_PING_MS: AtomicU64 = AtomicU64::new(0);
 static LAST_AFF_CHECK_MS: AtomicU64 = AtomicU64::new(0);
 static TAB_VISIBLE: AtomicBool = AtomicBool::new(false);
 static CAPTURE_VISIBLE: AtomicBool = AtomicBool::new(false);
@@ -252,10 +254,13 @@ fn render_all(force: bool) {
         if !force && st.rendered_rev == st.state.rev { return; }
         apply_affinity(&mut st);
         st.rendered_rev = st.state.rev;
-        // Panel & FAB stay visible whenever browser is focused (never disappear on refresh/navigation/bfcache).
-        // Arrows & move-class badge still only draw when tab_active has a live game board.
+        let now = unsafe { GetTickCount64() };
+        let last_ping = LAST_PING_MS.load(Ordering::Relaxed);
+        let ping_fresh = last_ping != 0 && now.saturating_sub(last_ping) <= 3200;
+        // Show panel & FAB ONLY on active supported tabs (Chess.com, Lichess, Duolingo).
+        // Stay visible through page refreshes/SPA nav/bfcache on those tabs; hide on YouTube/Discord/etc.
         let show_ok = !PANIC_HIDDEN.load(Ordering::Relaxed)
-            && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || st.browser_fg);
+            && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || (st.browser_fg && ping_fresh));
         (
             st.state.clone(), st.scale, st.hover, st.fab_hover, show_ok,
             st.panel_moved, st.fab_moved, st.arrows_hwnd, st.panel_hwnd, st.fab_hwnd,
@@ -327,6 +332,16 @@ fn handle_payload(body: &str) -> Option<String> {
         ));
     }
     let kind = jstr(body, "kind")?;
+    if kind == "tab_ping" {
+        let site = jstr(body, "site").unwrap_or_else(|| "Chess.com".into());
+        unsafe { LAST_PING_MS.store(GetTickCount64(), Ordering::Relaxed); }
+        {
+            let mut st = app().lock().unwrap();
+            st.state.site = site.clone();
+            discord::update(st.state.discord_rpc, &format!("UnChess v{}", updater::CURRENT_VERSION), &format!("Browsing {site}"));
+        }
+        return Some("{\"ok\":true}".into());
+    }
     if kind == "tab_hidden" {
         TAB_VISIBLE.store(false, Ordering::Relaxed);
         let ah = {
@@ -359,7 +374,11 @@ fn handle_payload(body: &str) -> Option<String> {
             coach_blocked,
             site: site.clone(),
         });
-        unsafe { LAST_DOM_MS.store(GetTickCount64(), Ordering::Relaxed); }
+        unsafe {
+            let t = GetTickCount64();
+            LAST_DOM_MS.store(t, Ordering::Relaxed);
+            LAST_PING_MS.store(t, Ordering::Relaxed);
+        }
         TAB_VISIBLE.store(true, Ordering::Relaxed);
         {
             let mut st = app().lock().unwrap();
@@ -390,7 +409,11 @@ fn handle_payload(body: &str) -> Option<String> {
             return Some("{\"ok\":true}".into());
         }
         let msg = format!("Board found ({pcnt} pieces) \u{2014} waiting\u{2026}");
-        unsafe { LAST_DOM_MS.store(GetTickCount64(), Ordering::Relaxed); }
+        unsafe {
+            let t = GetTickCount64();
+            LAST_DOM_MS.store(t, Ordering::Relaxed);
+            LAST_PING_MS.store(t, Ordering::Relaxed);
+        }
         TAB_VISIBLE.store(true, Ordering::Relaxed);
         let ah = {
             let mut st = app().lock().unwrap();
@@ -832,6 +855,7 @@ fn hit_test(hwnd: HWND, x: i32, y: i32) -> Hit {
     if ui::in_rect(&b.tabs[3], fx, fy) { return Hit::TabMods; }
     if s_snap.active_tab == 0 {
         if ui::in_rect(&b.hero, fx, fy) { return Hit::HeroToggle; }
+        if ui::in_rect(&b.discord_rpc, fx, fy) { return Hit::DiscordRpcToggle; }
         if ui::in_rect(&b.check_update, fx, fy) { return Hit::CheckUpdate; }
         if ui::in_rect(&b.update_channel, fx, fy) { return Hit::UpdateChannelToggle; }
         if ui::in_rect(&b.website, fx, fy) { return Hit::Website; }
@@ -1002,6 +1026,15 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                     Hit::TabCheats => { st.state.active_tab = 2; st.state.mod_cfg_idx = None; }
                     Hit::TabMods => st.state.active_tab = 3,
                     Hit::HeroToggle => st.state.enabled = !st.state.enabled,
+                    Hit::DiscordRpcToggle => {
+                        st.state.discord_rpc = !st.state.discord_rpc;
+                        let st_txt = if st.state.site.is_empty() {
+                            "Idle".into()
+                        } else {
+                            format!("Playing {} \u{00B7} {}", st.state.my_color, st.state.site)
+                        };
+                        discord::update(st.state.discord_rpc, &format!("UnChess v{}", updater::CURRENT_VERSION), &st_txt);
+                    }
                     Hit::UpdateChannelToggle => {
                         st.state.update_channel = match st.state.update_channel {
                             updater::UpdateChannel::Nightly => updater::UpdateChannel::Releases,
@@ -1245,13 +1278,17 @@ unsafe extern "system" fn arrows_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPA
                 }
 
                 let last_dom = LAST_DOM_MS.load(Ordering::Relaxed);
+                let last_ping = LAST_PING_MS.load(Ordering::Relaxed);
                 let fresh_tab = TAB_VISIBLE.load(Ordering::Relaxed) && last_dom != 0 && now.saturating_sub(last_dom) <= TAB_STALE_MS;
+                let fresh_ping = last_ping != 0 && now.saturating_sub(last_ping) <= 3200;
                 let (own, prev_fg, prev_tab) = {
                     let st = app().lock().unwrap();
                     ([st.arrows_hwnd, st.panel_hwnd, st.fab_hwnd], st.browser_fg, st.tab_active)
                 };
                 let fg = CAPTURE_VISIBLE.load(Ordering::Relaxed) || is_browser_foreground(&own);
-                if fg != prev_fg || fresh_tab != prev_tab || need_render {
+                let fg_eff = fg && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || fresh_ping);
+                let prev_eff = prev_fg && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || last_ping != 0 && now.saturating_sub(last_ping) <= 3200);
+                if fg != prev_fg || fg_eff != prev_eff || fresh_tab != prev_tab || need_render {
                     let mut st = app().lock().unwrap();
                     st.browser_fg = fg;
                     st.tab_active = fresh_tab;
@@ -1366,6 +1403,7 @@ fn main() {
 
         std::thread::Builder::new().name("http".into()).spawn(serve_http).ok();
         std::thread::Builder::new().name("engine".into()).stack_size(8 * 1024 * 1024).spawn(engine_loop).ok();
+        discord::start();
 
         let mut msg = std::mem::zeroed::<MSG>();
         while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {

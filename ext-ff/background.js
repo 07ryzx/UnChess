@@ -47,7 +47,7 @@ async function pushModsToPort(port) {
 }
 
 async function relay(msg) {
-  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag" && msg.kind !== "tab_hidden")) return;
+  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag" && msg.kind !== "tab_hidden" && msg.kind !== "tab_ping")) return;
   const body = JSON.stringify(msg);
   // HTTP-first avoids broken stdio native-host pipes ("Native host has exited") and survives restarts seamlessly.
   for (const u of URLS) {
@@ -91,7 +91,7 @@ api.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     fetchMods().then((mods) => sendResponse({ ok: mods !== null, mods: mods || [] })).catch(() => sendResponse({ ok: false, mods: [] }));
     return true;
   }
-  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag" && msg.kind !== "tab_hidden")) return false;
+  if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag" && msg.kind !== "tab_hidden" && msg.kind !== "tab_ping")) return false;
   relay(msg).then(() => sendResponse({ ok: true })).catch(() => sendResponse({ ok: false }));
   return true;
 });

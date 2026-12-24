@@ -16,6 +16,7 @@
   let port = null;
   let lastKey = "";
   let lastSent = 0;
+  let lastPing = 0;
   let lastHref = location.href;
   let skipStreak = 0;
   let wasSyncingGame = false;
@@ -455,6 +456,11 @@
     if (document.hidden) {
       // Never spam tab_hidden from background tabs (would hide the overlay for the active game tab)
       return;
+    }
+    const pingNow = Date.now();
+    if (pingNow - lastPing > 750) {
+      lastPing = pingNow;
+      push({ kind: "tab_ping", site: SITE });
     }
     try {
       const res = readState();

@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
   <defs>
     <clipPath id="boardClip">
-      <rect x="8" y="8" width="240" height="240" rx="44" ry="44"/>
+      <rect x="8" y="8" width="240" height="240" rx="52" ry="52"/>
     </clipPath>
   </defs>
   <!-- Flat Chess.com default 2x2 chessboard background (zero gradients, zero effects) -->
@@ -11,17 +11,17 @@
     <rect x="8" y="128" width="120" height="120" fill="#769656"/>
     <rect x="128" y="128" width="120" height="120" fill="#EEEED2"/>
   </g>
-  <!-- Minimalistic flat border -->
-  <rect x="8" y="8" width="240" height="240" rx="44" ry="44" fill="none" stroke="#4E7837" stroke-width="8"/>
-  <!-- Minimalistic outlined green rook (flat, no gradients) -->
+  <!-- Crisp outer border -->
+  <rect x="8" y="8" width="240" height="240" rx="52" ry="52" fill="none" stroke="#456B2E" stroke-width="10"/>
+  <!-- Balanced minimalistic outlined green rook -->
   <path
-    d="M68 50 H94 V76 H115 V50 H141 V76 H162 V50 H188 V98 L166 116 V170 L186 186 V206 H70 V186 L90 170 V116 L68 98 Z"
+    d="M72 48 H96 V76 H116 V48 H140 V76 H160 V48 H184 V94 L166 112 L160 168 L184 186 V206 H72 V186 L96 168 L90 112 L72 94 Z"
     fill="#EEEED2"
-    stroke="#4E7837"
-    stroke-width="10"
+    stroke="#456B2E"
+    stroke-width="11"
     stroke-linejoin="round"
     stroke-linecap="round"
   />
-  <line x1="90" y1="116" x2="166" y2="116" stroke="#4E7837" stroke-width="8"/>
-  <line x1="90" y1="170" x2="166" y2="170" stroke="#4E7837" stroke-width="8"/>
+  <line x1="90" y1="112" x2="166" y2="112" stroke="#456B2E" stroke-width="9" stroke-linecap="round"/>
+  <line x1="96" y1="168" x2="160" y2="168" stroke="#456B2E" stroke-width="9" stroke-linecap="round"/>
 </svg>
