@@ -371,11 +371,23 @@ fn handle_payload(body: &str) -> Option<String> {
         let has_b = jbool(body, "hasBoard").unwrap_or(false);
         let pcnt = jnum(body, "piecesCount").unwrap_or(0.0) as i32;
         let site = jstr(body, "site").unwrap_or_else(|| "Chess.com".into());
-        let msg = if !has_b {
-            format!("{site} connected \u{2014} open a game")
-        } else {
-            format!("Board found ({pcnt} pieces) \u{2014} waiting\u{2026}")
-        };
+        if !has_b {
+            // Stay hidden on home page and non-game pages
+            TAB_VISIBLE.store(false, Ordering::Relaxed);
+            let ah = {
+                let mut st = app().lock().unwrap();
+                st.tab_active = false;
+                st.state.site = site;
+                st.state.arrows.clear();
+                st.state.rows.clear();
+                st.state.badge.active = false;
+                st.state.rev = st.state.rev.wrapping_add(1);
+                st.arrows_hwnd
+            };
+            if !ah.is_null() { unsafe { PostMessageW(ah, WM_APP + 1, 0, 0); } }
+            return Some("{\"ok\":true}".into());
+        }
+        let msg = format!("Board found ({pcnt} pieces) \u{2014} waiting\u{2026}");
         unsafe { LAST_DOM_MS.store(GetTickCount64(), Ordering::Relaxed); }
         TAB_VISIBLE.store(true, Ordering::Relaxed);
         let ah = {
@@ -500,6 +512,7 @@ fn engine_loop() {
     *ENGINE_WAKE.get_or_init(|| Mutex::new(None)).lock().unwrap() = Some(std::thread::current());
     let mut prev_pos: Option<Position> = None;
     let mut prev_class: Vec<Line> = Vec::new();
+    let mut prev_class_hash: u64 = 0;
     let mut cached_key: u64 = 0;
     let mut cached_lines: Vec<Line> = Vec::new();
     let mut losses: Vec<f64> = Vec::new();
@@ -575,7 +588,7 @@ fn engine_loop() {
                     opp_up = Some(String::new());
                     notify_until = 0;
                 }
-                if mc_en && !prev_class.is_empty() {
+                if mc_en && !prev_class.is_empty() && prev_class_hash == pb.hash() {
                     let best = &prev_class[0];
                     let gap = prev_class.get(1).map(|s| (best.win - s.win).max(0.0)).unwrap_or(0.0);
                     let played = prev_class.iter().find(|l| l.mv == mv);
@@ -583,7 +596,8 @@ fn engine_loop() {
                     let loss = if let Some(p) = played {
                         (best.win - p.win).max(0.0)
                     } else {
-                        let opp = chess::search_multipv(&pos, 7, 450, 1);
+                        // Exact same depth (8) & generous budget as prev_class to avoid horizon mismatch
+                        let opp = chess::search_multipv(&pos, 8, 850, 1);
                         let after = opp.first().map(|l| 100.0 - l.win).unwrap_or(best.win);
                         (best.win - after).max(0.0)
                     };
@@ -636,7 +650,8 @@ fn engine_loop() {
 
         let active_turn = enabled && (my_turn || show_opp);
         let eff_d = match human_elo { 100 => 2, 300 => 3, 500 => 4, 800 | 1000 => 5, _ => depth };
-        let eff_ms = match human_elo { 100 | 300 => 100, 500 | 800 => 180, _ => 380 };
+        // Generous budget so iterative deepening finishes full depth deterministically (no arrow flip after blunder)
+        let eff_ms = match human_elo { 100 | 300 => 220, 500 | 800 => 380, _ => 900 };
         let search_key = pos.hash() ^ ((eff_d as u64) << 48) ^ ((bcat as u64) << 40) ^ ((bidx as u64) << 32);
 
         let mut lines = if active_turn || mc_en {
@@ -653,10 +668,11 @@ fn engine_loop() {
                     std::thread::sleep(Duration::from_millis(delay));
                 }
                 prev_class = if mc_en {
-                    if eff_d >= 8 { found.clone() } else { chess::search_multipv(&pos, 8, 600, 3) }
+                    if eff_d >= 8 { found.clone() } else { chess::search_multipv(&pos, 8, 850, 3) }
                 } else {
                     Vec::new()
                 };
+                prev_class_hash = if mc_en && !prev_class.is_empty() { pos.hash() } else { 0 };
                 cached_key = search_key;
                 cached_lines = found.clone();
                 prev_pos = Some(pos.clone());
@@ -666,6 +682,7 @@ fn engine_loop() {
             if changed {
                 prev_pos = Some(pos.clone());
                 prev_class.clear();
+                prev_class_hash = 0;
                 cached_key = 0;
                 cached_lines.clear();
             }

@@ -146,7 +146,7 @@
 
   function readChessCom() {
     if (!isChessComGamePage()) {
-      return { diag: { kind: "dom_diag", site: SITE, hasBoard: false, piecesCount: 0 } };
+      return { diag: { kind: "tab_hidden" } };
     }
     let pieces = document.querySelectorAll(".piece");
     let board = null;
