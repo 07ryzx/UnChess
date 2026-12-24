@@ -371,8 +371,8 @@ fn handle_payload(body: &str) -> Option<String> {
         let has_b = jbool(body, "hasBoard").unwrap_or(false);
         let pcnt = jnum(body, "piecesCount").unwrap_or(0.0) as i32;
         let site = jstr(body, "site").unwrap_or_else(|| "Chess.com".into());
-        if !has_b {
-            // Stay hidden on home page and non-game pages
+        if !has_b || pcnt < 2 {
+            // Stay hidden on home/lobby/non-game pages and empty decorative boards
             TAB_VISIBLE.store(false, Ordering::Relaxed);
             let ah = {
                 let mut st = app().lock().unwrap();

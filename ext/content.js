@@ -134,13 +134,14 @@
   /* ---------- Chess.com reader ---------- */
   function isChessComGamePage() {
     const p = location.pathname.toLowerCase();
-    if (p === "/" || p.startsWith("/home") || p.startsWith("/member") || p.startsWith("/settings") ||
+    if (p === "/" || p === "/play" || p === "/play/" ||
+        p.startsWith("/home") || p.startsWith("/member") || p.startsWith("/settings") ||
         p.startsWith("/stats") || p.startsWith("/friends") || p.startsWith("/club") ||
         p.startsWith("/messages") || p.startsWith("/news") || p.startsWith("/events") ||
         p.startsWith("/today") || p.startsWith("/watch") || p.startsWith("/players")) {
       return false;
     }
-    return p.startsWith("/game") || p.startsWith("/play") || p.startsWith("/puzzles") ||
+    return p.startsWith("/game") || p.startsWith("/play/") || p.startsWith("/puzzles") ||
            p.startsWith("/daily") || p.startsWith("/analysis") || p.startsWith("/variants");
   }
 
