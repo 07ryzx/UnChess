@@ -173,6 +173,10 @@
     if (rect.width < 260 || rect.height < 260) {
       return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: pieces.length } };
     }
+    // Skip mid-drag / mid-animation frames so arrows never flicker to the wrong side
+    if (root.querySelector(".dragging, .piece.dragging")) {
+      return { skip: true };
+    }
     const myColor = board.classList.contains("flipped") ? "b" : "w";
     const grid = new Array(64).fill(null);
     for (let i = 0; i < pieces.length; i++) {
@@ -193,10 +197,11 @@
       return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: count } };
     }
 
-    let turn = null, lastMove = null;
-    if (document.querySelector(".clock-bottom.clock-player-turn")) turn = myColor;
-    else if (document.querySelector(".clock-top.clock-player-turn")) turn = myColor === "w" ? "b" : "w";
+    let clockTurn = null;
+    if (document.querySelector(".clock-bottom.clock-player-turn")) clockTurn = myColor;
+    else if (document.querySelector(".clock-top.clock-player-turn")) clockTurn = myColor === "w" ? "b" : "w";
 
+    let lmTurn = null, lastMove = null;
     const hls = root.querySelectorAll(".highlight");
     const hlSq = [];
     for (let i = 0; i < hls.length; i++) {
@@ -212,11 +217,16 @@
     const occHl = hlSq.filter((s) => s.p !== null);
     const empHl = hlSq.filter((s) => s.p === null);
     if (occHl.length === 1 && empHl.length === 1) {
-      if (!turn) turn = occHl[0].p === occHl[0].p.toUpperCase() ? "b" : "w";
+      lmTurn = occHl[0].p === occHl[0].p.toUpperCase() ? "b" : "w";
       lastMove = sqAlg(empHl[0].f, empHl[0].r) + sqAlg(occHl[0].f, occHl[0].r);
     }
+    // Wait a frame if clock and last-move highlight are momentarily out of sync (prevents opp->mine flip)
+    if (clockTurn && lmTurn && clockTurn !== lmTurn) {
+      return { skip: true };
+    }
+    let turn = lmTurn || clockTurn;
     if (!turn) {
-      const moves = document.querySelectorAll("wc-simple-move-list .node, .move-list .node, .main-line-row .node");
+      const moves = document.querySelectorAll("wc-simple-move-list .node, .move-list-wrapper .node, .main-line-row .node");
       turn = moves.length > 0 ? (moves.length % 2 === 1 ? "b" : "w") : "w";
     }
     const box = toScreenBox(rect);
@@ -250,6 +260,10 @@
     if (rect.width < 260 || rect.height < 260) {
       return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: 0 } };
     }
+    // Hold previous settled position during piece animations or dragging
+    if (board.querySelector("piece.dragging, piece.anim")) {
+      return { skip: true };
+    }
     const wrap = board.closest(".cg-wrap");
     const flipped = !!(wrap && wrap.classList.contains("orientation-black"));
     const myColor = flipped ? "b" : "w";
@@ -270,8 +284,14 @@
       }
       if (!k) continue;
       const { cx, cy } = parseTranslate(p, rect);
-      const col = Math.floor(cx / cell);
-      const row = Math.floor(cy / cell);
+      // Verify piece is snapped to a square center (rejects mid-transition transforms)
+      const offX = Math.abs(((cx - cell / 2) / cell) - Math.round((cx - cell / 2) / cell));
+      const offY = Math.abs(((cy - cell / 2) / cell) - Math.round((cy - cell / 2) / cell));
+      if (offX > 0.18 || offY > 0.18) {
+        return { skip: true };
+      }
+      const col = Math.round((cx - cell / 2) / cell);
+      const row = Math.round((cy - cell / 2) / cell);
       if (col < 0 || col > 7 || row < 0 || row > 7) continue;
       const f = flipped ? 7 - col : col;
       const r = flipped ? row : 7 - row;
@@ -279,18 +299,21 @@
     }
 
     const { placement, count } = gridToFen(grid);
-    if (count < 2) return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: count } };
+    if (count < 2 || !placement.includes("K") || !placement.includes("k")) {
+      return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: count } };
+    }
 
-    let turn = null, lastMove = null;
-    if (document.querySelector(".rclock-bottom.running")) turn = myColor;
-    else if (document.querySelector(".rclock-top.running")) turn = myColor === "w" ? "b" : "w";
+    let clockTurn = null;
+    if (document.querySelector(".rclock-bottom.running")) clockTurn = myColor;
+    else if (document.querySelector(".rclock-top.running")) clockTurn = myColor === "w" ? "b" : "w";
 
+    let lmTurn = null, lastMove = null;
     const lmSq = [];
     const lms = board.querySelectorAll("square.last-move");
     for (let i = 0; i < lms.length; i++) {
       const { cx, cy } = parseTranslate(lms[i], rect);
-      const col = Math.floor(cx / cell);
-      const row = Math.floor(cy / cell);
+      const col = Math.round((cx - cell / 2) / cell);
+      const row = Math.round((cy - cell / 2) / cell);
       if (col < 0 || col > 7 || row < 0 || row > 7) continue;
       const f = flipped ? 7 - col : col;
       const r = flipped ? row : 7 - row;
@@ -299,11 +322,16 @@
     const occ = lmSq.filter((s) => s.p !== null);
     const emp = lmSq.filter((s) => s.p === null);
     if (occ.length === 1 && emp.length === 1) {
-      if (!turn) turn = occ[0].p === occ[0].p.toUpperCase() ? "b" : "w";
+      lmTurn = occ[0].p === occ[0].p.toUpperCase() ? "b" : "w";
       lastMove = sqAlg(emp[0].f, emp[0].r) + sqAlg(occ[0].f, occ[0].r);
     }
+    // Wait a frame if clock and last-move square disagree (prevents arrow flip between opp/mine)
+    if (clockTurn && lmTurn && clockTurn !== lmTurn) {
+      return { skip: true };
+    }
+    let turn = lmTurn || clockTurn;
     if (!turn) {
-      const plies = document.querySelectorAll("kwdb, .tview2 move").length;
+      const plies = document.querySelectorAll(".rmoves kwdb, l4x kwdb, .tview2 > move").length;
       turn = plies > 0 ? (plies % 2 === 1 ? "b" : "w") : "w";
     }
     return {
@@ -396,6 +424,7 @@
     }
     try {
       const res = readState();
+      if (!res || res.skip) return;
       const now = Date.now();
       if (res.diag) {
         if (now - lastSent > 900) {

@@ -639,9 +639,6 @@ fn engine_loop() {
                         if is_top { String::new() } else { format!(" (\u{2212}{}%)", loss.round() as i32) }
                     ));
                 }
-            } else {
-                note_up = Some(String::new());
-                badge_up = Some(Badge::default());
             }
         } else if notify_until != 0 && now > notify_until {
             opp_up = Some(String::new());
