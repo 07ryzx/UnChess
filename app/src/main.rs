@@ -22,7 +22,7 @@ use win::*;
 
 const PORT: u16 = 47821;
 const EXT_ID: &str = "acjimjgicjhodpccndppppppbhonhloj";
-const TAB_STALE_MS: u64 = 7000;
+const TAB_STALE_MS: u64 = 12000;
 
 #[derive(Clone, Copy)]
 struct BoardBox {
@@ -252,8 +252,10 @@ fn render_all(force: bool) {
         if !force && st.rendered_rev == st.state.rev { return; }
         apply_affinity(&mut st);
         st.rendered_rev = st.state.rev;
+        // Panel & FAB stay visible whenever browser is focused (never disappear on refresh/navigation/bfcache).
+        // Arrows & move-class badge still only draw when tab_active has a live game board.
         let show_ok = !PANIC_HIDDEN.load(Ordering::Relaxed)
-            && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || (st.browser_fg && st.tab_active));
+            && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || st.browser_fg);
         (
             st.state.clone(), st.scale, st.hover, st.fab_hover, show_ok,
             st.panel_moved, st.fab_moved, st.arrows_hwnd, st.panel_hwnd, st.fab_hwnd,
@@ -262,7 +264,7 @@ fn render_all(force: bool) {
     SURFS.with(|cell| {
         let mut surfs = cell.borrow_mut();
         unsafe {
-            ui::render_arrows(&mut surfs.0, ah, &s, sc, show_ok);
+            ui::render_arrows(&mut surfs.0, ah, &s, sc, show_ok && !s.arrows.is_empty() || (show_ok && s.badge.active));
             ui::render_panel(&mut surfs.1, ph, &s, sc, hover, show_ok, pmoved);
             ui::render_fab(&mut surfs.2, fh, &s, sc, fhover, show_ok, fmoved);
         }

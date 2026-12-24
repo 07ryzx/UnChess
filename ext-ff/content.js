@@ -16,6 +16,9 @@
   let port = null;
   let lastKey = "";
   let lastSent = 0;
+  let lastHref = location.href;
+  let skipStreak = 0;
+  let wasSyncingGame = false;
   let lastModCss = "";
   let observedEl = null;
   let boardObs = null;
@@ -43,7 +46,10 @@
       port.onMessage.addListener((msg) => {
         if (msg && msg.kind === "mods_sync") applyMods(msg.mods);
       });
-      port.onDisconnect.addListener(() => { port = null; });
+      port.onDisconnect.addListener(() => {
+        try { void api.runtime.lastError; } catch (_) {}
+        port = null;
+      });
     } catch (_) {
       port = null;
     }
@@ -64,6 +70,22 @@
       const r = api.runtime.sendMessage(msg);
       if (r && typeof r.catch === "function") r.catch(() => {});
     } catch (_) {}
+  }
+
+  function resetNavState() {
+    lastHref = location.href;
+    lastKey = "";
+    lastSent = 0;
+    skipStreak = 0;
+    if (boardObs) {
+      try { boardObs.disconnect(); } catch (_) {}
+      boardObs = null;
+    }
+    observedEl = null;
+    if (port) {
+      try { port.disconnect(); } catch (_) {}
+      port = null;
+    }
   }
 
   function pollMods() {
@@ -134,35 +156,46 @@
   /* ---------- Chess.com reader ---------- */
   function isChessComGamePage() {
     const p = location.pathname.toLowerCase();
-    if (p === "/" || p === "/play" || p === "/play/" ||
-        p.startsWith("/home") || p.startsWith("/member") || p.startsWith("/settings") ||
-        p.startsWith("/stats") || p.startsWith("/friends") || p.startsWith("/club") ||
-        p.startsWith("/messages") || p.startsWith("/news") || p.startsWith("/events") ||
-        p.startsWith("/today") || p.startsWith("/watch") || p.startsWith("/players")) {
+    const norm = p.replace(/^\/[a-z]{2}(?=\/|$)/, "") || "/";
+    if (norm === "/" || norm === "/play" || norm === "/play/" ||
+        norm.startsWith("/home") || norm.startsWith("/member") || norm.startsWith("/settings") ||
+        norm.startsWith("/stats") || norm.startsWith("/friends") || norm.startsWith("/club") ||
+        norm.startsWith("/messages") || norm.startsWith("/news") || norm.startsWith("/events") ||
+        norm.startsWith("/today") || norm.startsWith("/watch") || norm.startsWith("/players")) {
       return false;
     }
-    return p.startsWith("/game") || p.startsWith("/play/") || p.startsWith("/puzzles") ||
-           p.startsWith("/daily") || p.startsWith("/analysis") || p.startsWith("/variants");
+    return true;
   }
 
   function readChessCom() {
     if (!isChessComGamePage()) {
-      return { diag: { kind: "tab_hidden" } };
+      if (wasSyncingGame) {
+        wasSyncingGame = false;
+        return { diag: { kind: "tab_hidden" } };
+      }
+      return { skip: true };
     }
-    let pieces = document.querySelectorAll(".piece");
+    // Always pick the largest board container (avoids tiny decorative/sidebar .piece nodes)
     let board = null;
     let root = null;
-    if (pieces.length >= 2) {
-      board = pieces[0].closest("wc-chess-board, chess-board, .board");
-      root = board;
-    }
-    if (!board) {
-      const hosts = document.querySelectorAll("wc-chess-board, chess-board");
-      for (let i = 0; i < hosts.length; i++) {
-        if (hosts[i].shadowRoot) {
-          const sp = hosts[i].shadowRoot.querySelectorAll(".piece");
-          if (sp.length >= 2) { board = hosts[i]; pieces = sp; root = hosts[i].shadowRoot; break; }
-        }
+    let pieces = [];
+    let bestW = 0;
+    const candidates = document.querySelectorAll("wc-chess-board, chess-board, .board");
+    for (let i = 0; i < candidates.length; i++) {
+      const el = candidates[i];
+      const r = el.getBoundingClientRect();
+      if (r.width < 260 || r.height < 260) continue;
+      let sp = el.querySelectorAll(".piece");
+      let rt = el;
+      if (sp.length < 2 && el.shadowRoot) {
+        sp = el.shadowRoot.querySelectorAll(".piece");
+        rt = el.shadowRoot;
+      }
+      if (sp.length >= 2 && r.width > bestW) {
+        bestW = r.width;
+        board = el;
+        root = rt;
+        pieces = sp;
       }
     }
     if (!board) {
@@ -171,11 +204,8 @@
     }
     attachObserver(board);
     const rect = board.getBoundingClientRect();
-    if (rect.width < 260 || rect.height < 260) {
-      return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: pieces.length } };
-    }
-    // Skip mid-drag / mid-animation frames so arrows never flicker to the wrong side
-    if (root.querySelector(".dragging, .piece.dragging")) {
+    // Skip brief mid-drag frames, but never stall forever
+    if (skipStreak < 2 && root.querySelector(".dragging, .piece.dragging")) {
       return { skip: true };
     }
     const myColor = board.classList.contains("flipped") ? "b" : "w";
@@ -221,11 +251,11 @@
       lmTurn = occHl[0].p === occHl[0].p.toUpperCase() ? "b" : "w";
       lastMove = sqAlg(empHl[0].f, empHl[0].r) + sqAlg(occHl[0].f, occHl[0].r);
     }
-    // Wait a frame if clock and last-move highlight are momentarily out of sync (prevents opp->mine flip)
-    if (clockTurn && lmTurn && clockTurn !== lmTurn) {
+    // Wait up to 2 polls if clock and last-move highlight momentarily disagree, then trust clock
+    if (skipStreak < 2 && clockTurn && lmTurn && clockTurn !== lmTurn) {
       return { skip: true };
     }
-    let turn = lmTurn || clockTurn;
+    let turn = clockTurn || lmTurn;
     if (!turn) {
       const moves = document.querySelectorAll("wc-simple-move-list .node, .move-list-wrapper .node, .main-line-row .node");
       turn = moves.length > 0 ? (moves.length % 2 === 1 ? "b" : "w") : "w";
@@ -261,8 +291,8 @@
     if (rect.width < 260 || rect.height < 260) {
       return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: 0 } };
     }
-    // Hold previous settled position during piece animations or dragging
-    if (board.querySelector("piece.dragging, piece.anim")) {
+    // Hold previous settled position briefly during piece animations or dragging (max 2 polls)
+    if (skipStreak < 2 && board.querySelector("piece.dragging, piece.anim")) {
       return { skip: true };
     }
     const wrap = board.closest(".cg-wrap");
@@ -285,10 +315,10 @@
       }
       if (!k) continue;
       const { cx, cy } = parseTranslate(p, rect);
-      // Verify piece is snapped to a square center (rejects mid-transition transforms)
+      // Verify piece is snapped to a square center (rejects brief mid-transition transforms)
       const offX = Math.abs(((cx - cell / 2) / cell) - Math.round((cx - cell / 2) / cell));
       const offY = Math.abs(((cy - cell / 2) / cell) - Math.round((cy - cell / 2) / cell));
-      if (offX > 0.18 || offY > 0.18) {
+      if (skipStreak < 2 && (offX > 0.18 || offY > 0.18)) {
         return { skip: true };
       }
       const col = Math.round((cx - cell / 2) / cell);
@@ -326,11 +356,11 @@
       lmTurn = occ[0].p === occ[0].p.toUpperCase() ? "b" : "w";
       lastMove = sqAlg(emp[0].f, emp[0].r) + sqAlg(occ[0].f, occ[0].r);
     }
-    // Wait a frame if clock and last-move square disagree (prevents arrow flip between opp/mine)
-    if (clockTurn && lmTurn && clockTurn !== lmTurn) {
+    // Wait up to 2 polls if clock and last-move square disagree, then trust clock
+    if (skipStreak < 2 && clockTurn && lmTurn && clockTurn !== lmTurn) {
       return { skip: true };
     }
-    let turn = lmTurn || clockTurn;
+    let turn = clockTurn || lmTurn;
     if (!turn) {
       const plies = document.querySelectorAll(".rmoves kwdb, l4x kwdb, .tview2 > move").length;
       turn = plies > 0 ? (plies % 2 === 1 ? "b" : "w") : "w";
@@ -419,24 +449,33 @@
   }
 
   function syncNow() {
+    if (location.href !== lastHref) {
+      resetNavState();
+    }
     if (document.hidden) {
-      push({ kind: "tab_hidden" });
+      // Never spam tab_hidden from background tabs (would hide the overlay for the active game tab)
       return;
     }
     try {
       const res = readState();
-      if (!res || res.skip) return;
+      if (!res) return;
+      if (res.skip) {
+        skipStreak++;
+        return;
+      }
+      skipStreak = 0;
       const now = Date.now();
       if (res.diag) {
-        if (now - lastSent > 900) {
+        if (res.diag.kind === "tab_hidden" || now - lastSent > 800) {
           lastSent = now;
           push(res.diag);
         }
         return;
       }
+      wasSyncingGame = true;
       const s = res.sync;
       const key = `${s.site}|${s.fen}|${s.myColor}|${s.x}|${s.y}|${s.cell}|${s.coachBlocked}`;
-      if (key !== lastKey || now - lastSent > 900) {
+      if (key !== lastKey || now - lastSent > 700) {
         lastKey = key;
         lastSent = now;
         push(s);
@@ -457,7 +496,10 @@
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       lastKey = "";
-      push({ kind: "tab_hidden" });
+      if (wasSyncingGame) {
+        wasSyncingGame = false;
+        push({ kind: "tab_hidden" });
+      }
     } else {
       lastKey = "";
       lastSent = 0;
@@ -472,12 +514,22 @@
     pollMods();
   });
   window.addEventListener("pageshow", () => {
-    lastKey = "";
-    lastSent = 0;
+    resetNavState();
     syncNow();
+    pollMods();
   });
-  window.addEventListener("pagehide", () => { push({ kind: "tab_hidden" }); });
-  window.addEventListener("beforeunload", () => { push({ kind: "tab_hidden" }); });
+  window.addEventListener("pagehide", () => {
+    if (wasSyncingGame) {
+      wasSyncingGame = false;
+      push({ kind: "tab_hidden" });
+    }
+  });
+  window.addEventListener("beforeunload", () => {
+    if (wasSyncingGame) {
+      wasSyncingGame = false;
+      push({ kind: "tab_hidden" });
+    }
+  });
 
   let lastMoveSync = 0;
   document.addEventListener("pointermove", () => {
@@ -488,7 +540,12 @@
     }
   }, { passive: true });
 
-  setInterval(syncNow, 420);
+  window.addEventListener("load", () => {
+    resetNavState();
+    syncNow();
+    pollMods();
+  });
+  setInterval(syncNow, 380);
   setInterval(pollMods, 2500);
   syncNow();
   pollMods();

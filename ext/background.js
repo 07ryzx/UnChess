@@ -14,7 +14,10 @@ function getNat() {
   try {
     if (api.runtime && typeof api.runtime.connectNative === "function") {
       nat = api.runtime.connectNative("com.unchess.host");
-      nat.onDisconnect.addListener(() => { nat = null; });
+      nat.onDisconnect.addListener(() => {
+        try { void api.runtime.lastError; } catch (_) {}
+        nat = null;
+      });
     }
   } catch (_) {
     nat = null;
@@ -45,26 +48,34 @@ async function pushModsToPort(port) {
 
 async function relay(msg) {
   if (!msg || (msg.kind !== "dom_sync" && msg.kind !== "dom_diag" && msg.kind !== "tab_hidden")) return;
+  const body = JSON.stringify(msg);
+  // HTTP-first avoids broken stdio native-host pipes ("Native host has exited") and survives restarts seamlessly.
+  for (const u of URLS) {
+    try {
+      const r = await fetch(u, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain" },
+        body,
+        cache: "no-store",
+      });
+      if (r.ok) return;
+    } catch (_) {}
+  }
   const n = getNat();
   if (n) {
     try {
       n.postMessage(msg);
-      return;
     } catch (_) {
       nat = null;
     }
-  }
-  const body = JSON.stringify(msg);
-  for (const u of URLS) {
-    try {
-      const r = await fetch(u, { method: "POST", headers: { "Content-Type": "text/plain" }, body });
-      if (r.ok) return;
-    } catch (_) {}
   }
 }
 
 api.runtime.onConnect.addListener((port) => {
   if (port.name !== "unchess") return;
+  port.onDisconnect.addListener(() => {
+    try { void api.runtime.lastError; } catch (_) {}
+  });
   pushModsToPort(port);
   port.onMessage.addListener((msg) => {
     if (msg && msg.kind === "get_mods") {
