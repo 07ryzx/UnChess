@@ -1,54 +1,81 @@
 <div align="center">
 
-<img src="assets/unchess.svg" alt="UnChess" width="88" />
+<img src="assets/unchess.svg" alt="UnChess" width="92" />
 
 # UnChess
 
-**A native Windows chess overlay that stays out of your way.**  
-Written in Rust, zero-console stealth, one small exe.
+**A fast, stealthy native Windows chess overlay.**  
+Built in Rust, zero-console capture exclusion, persistent themes & real-time community.
 
-![Version](https://img.shields.io/badge/version-v2.2.9-81b64c?style=flat-square&labelColor=262421)
-![Stars](https://img.shields.io/github/stars/7r1ft/UnChess?style=flat-square&color=81b64c&labelColor=262421)
+![Version](https://img.shields.io/badge/version-v2.3.0-81b64c?style=flat-square&labelColor=262421)
+![Website](https://img.shields.io/badge/website-unchess.netlify.app-26c2a3?style=flat-square&labelColor=262421)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-769656?style=flat-square&labelColor=262421)
 ![Sites](https://img.shields.io/badge/sites-Chess.com%20%7C%20Lichess%20%7C%20Duolingo-456b2e?style=flat-square&labelColor=262421)
 ![RPC](https://img.shields.io/badge/Discord-RPC-5865F2?style=flat-square&labelColor=262421)
 
 <br />
 
-[Website](https://7r1ft.github.io/UnChess/) · [Docs](https://7r1ft.github.io/UnChess/docs) · [Changelog](https://7r1ft.github.io/UnChess/changelog) · [Community](https://7r1ft.github.io/UnChess/community) · [Releases](https://github.com/7r1ft/UnChess/releases)
+[Website](https://unchess.netlify.app) · [Docs](https://unchess.netlify.app/docs) · [Changelog](https://unchess.netlify.app/changelog) · [Community Forum](https://unchess.netlify.app/community) · [Releases](https://github.com/7r1ft/UnChess/releases)
 
 </div>
 
 ---
 
-## Overview
+## Highlights
 
-UnChess pairs a lightweight native Win32/GDI+ Rust overlay (`UnChess.exe`) with a read-only, isolated-world browser extension (`ext/` for Chromium/Helium and `ext-ff/` for Firefox/Zen).
-
-- **Multi-site**: Works on **Chess.com**, **Lichess.org**, and **Duolingo Chess** — shows only on active supported tabs.
-- **Built-in Themes & Settings**: `Chess`, `Lichess`, `Duolingo`, `Solarized Dark`, `Solarized Light`, `Catpuccino`, plus custom theme loading, text size, interface size, and Discord RPC toggle.
-- **Capture Stealth**: `WDA_EXCLUDEFROMCAPTURE` exclusion + zero-console Win32 Toolhelp32 recorder detection.
-- **Mod Scripting API**: Load custom `.js` mods with persistent config screens, icons, thumbnails, and local HTTP endpoints.
+- **Multi-site Support**: Works on **Chess.com**, **Lichess.org**, and **Duolingo Chess** with automatic tab detection (`tab_ping`) and instant hide on non-chess tabs.
+- **Persistent Settings & 2×3 Theme Picker**: Settings save automatically to `%LOCALAPPDATA%\UnChess\settings.tsv`. Switch themes in one click or load a custom `.json`/`.txt` theme.
+- **Stealth & Hotkeys**: `WDA_EXCLUDEFROMCAPTURE (0x11)`, zero-console Win32 Toolhelp32 recorder detection, and no-focus-steal hotkeys.
+- **3D Beveled Move Classification Badges**: Crisp vector badges for Brilliant, Great, Best, Excellent, Good, Book, Forced, Inaccuracy, Mistake, Blunder, Miss, and Tricky.
+- **Real-time Mod API & Discord RPC**: Local HTTP endpoints for JS mods, themes, icons/thumbnails, and live status. Built-in Discord Rich Presence IPC (`1585911772148404227`).
 - **Byte-Delta Auto-Updater**: Checks `nightly` or `releases` and patches only changed 4 KB SHA-256 blocks.
 
-See [Releases / Pre-releases](https://github.com/7r1ft/UnChess/releases) and [Changelog](https://7r1ft.github.io/UnChess/changelog) for release notes and downloads.
+## Built-in Themes
 
-## Build
+| Theme | Background | Accent |
+| :--- | :--- | :--- |
+| **Chess** | `#24231F` | `#81B64C` |
+| **Lichess** | `#161512` | `#3692E7` |
+| **Duolingo** | `#131F24` | `#00CD9C` |
+| **Solarized Dark** | `#002B36` | `#859900` |
+| **Solarized Light** | `#FDF6E3` | `#859900` |
+| **Catpuccino** | `#1E1E2E` | `#A6E3A1` |
+
+## Hotkeys
+
+| Key | Action |
+| :--- | :--- |
+| `F8` / `Insert` | Toggle overlay panel visibility |
+| `F9` | Pause / resume engine arrows |
+| `F10` | Instant Panic Hide |
+
+## Local HTTP API
+
+| Endpoint | Description |
+| :--- | :--- |
+| `GET /unchess-local/mods` | Enabled mods with `val`, `b1`, `b2`, `icon`, `thumb` |
+| `GET /unchess-local/theme` | Active theme palette, text size, UI scale |
+| `GET /unchess-local/rpc` | Discord RPC state, site, color, phase |
+| `GET /unchess-local/status` | Live connection status, FEN, arrows, version, depth |
+
+## Quick Start
+
+1. Download `UnChess.exe` from [Releases](https://github.com/7r1ft/UnChess/releases) and launch it.
+2. Load the extension:
+   - **Helium / Chrome / Edge / Brave**: `chrome://extensions` → **Developer mode** → **Load unpacked** → select `ext\`.
+   - **Zen / Firefox**: `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `ext-ff\manifest.json`.
+3. Open a game on **Chess.com**, **Lichess.org**, or **Duolingo Chess**.
+
+## Build from Source
 
 ```powershell
+cargo test --manifest-path app\Cargo.toml
 cargo build --release --manifest-path app\Cargo.toml
 .\app\target\release\UnChess.exe --gen-blocks .\app\target\release\UnChess.exe .\app\target\release\UnChess.blocks
 ```
 
-## Run
-
-1. Launch `UnChess.exe` (registers native bridge for Chromium/Helium/Chrome/Brave/Edge).
-2. Load the extension:
-   - **Helium / Chrome / Edge / Brave**: `chrome://extensions` → **Developer mode** → **Load unpacked** → select `ext\`.
-   - **Zen / Firefox**: `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `ext-ff\manifest.json`.
-
 <div align="center">
 
-Made by **7r1ft** · [Discord (KX Team)](https://discord.gg/QCfm2bWtbw) · [Discord (7anon)](https://discord.gg/483rpFaKNR)
+Made by **7r1ft** · [Live Forum](https://unchess.netlify.app/community) · [Discord (KX Team)](https://discord.gg/QCfm2bWtbw) · [Discord (7anon)](https://discord.gg/483rpFaKNR)
 
 </div>

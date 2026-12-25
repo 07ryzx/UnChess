@@ -1,10 +1,20 @@
 [build]
   publish = "."
+  functions = "netlify/functions"
+
+[functions]
+  node_bundler = "esbuild"
+
+[[redirects]]
+  from = "/api/forum"
+  to = "/.netlify/functions/forum"
+  status = 200
 
 [[redirects]]
   from = "/docs.html"
   to = "/docs"
   status = 301
+  force = true
 
 [[redirects]]
   from = "/docs"

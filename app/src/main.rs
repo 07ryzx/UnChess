@@ -4,6 +4,7 @@ mod chess;
 mod discord;
 mod mods;
 mod openings;
+mod settings;
 mod theme;
 mod ui;
 mod updater;
@@ -342,8 +343,10 @@ fn handle_payload(body: &str) -> Option<String> {
         let last = LAST_DOM_MS.load(Ordering::Relaxed);
         let age = if last == 0 { -1i64 } else { now.saturating_sub(last) as i64 };
         let st = app().lock().unwrap();
+        let th_name = if !st.state.custom_theme_path.is_empty() { "Custom" } else { theme::get(st.state.theme_idx).name };
         return Some(format!(
-            "{{\"dom_age_ms\":{},\"tab_active\":{},\"visible\":{},\"browser_fg\":{},\"site\":\"{}\",\"fen\":\"{}\",\"rows\":{},\"arrows\":{},\"status\":\"{}\"}}",
+            "{{\"version\":\"{}\",\"theme\":\"{}\",\"discord_rpc\":{},\"depth\":{},\"human_elo\":{},\"dom_age_ms\":{},\"tab_active\":{},\"visible\":{},\"browser_fg\":{},\"site\":\"{}\",\"fen\":\"{}\",\"rows\":{},\"arrows\":{},\"status\":\"{}\"}}",
+            updater::CURRENT_VERSION, th_name, st.state.discord_rpc, st.state.depth, st.state.human_elo,
             age, st.tab_active, st.state.visible, st.browser_fg, st.state.site,
             st.state.fen, st.state.rows.len(), st.state.arrows.len(),
             st.state.status.replace('"', "'")
@@ -1005,6 +1008,7 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                 if let Some(path) = pick_file(hwnd, "Load Custom Theme", &[("Theme Files (*.json;*.txt)", "*.json;*.txt"), ("All Files", "*.*")]) {
                     let mut st = app().lock().unwrap();
                     st.state.custom_theme_path = path;
+                    settings::save(&st.state);
                     st.state.rev = st.state.rev.wrapping_add(1);
                 }
                 render_all(true);
@@ -1070,29 +1074,28 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                     Hit::TabCheats => { st.state.active_tab = 2; st.state.mod_cfg_idx = None; }
                     Hit::TabMods => st.state.active_tab = 3,
                     Hit::TabSettings => { st.state.active_tab = 4; st.state.mod_cfg_idx = None; }
-                    Hit::SetThemeCycle => {
-                        st.state.custom_theme_path.clear();
-                        st.state.theme_idx = (st.state.theme_idx + 1) % theme::THEMES.len();
-                    }
                     Hit::SetTheme(i) => {
                         st.state.custom_theme_path.clear();
                         st.state.theme_idx = i % theme::THEMES.len();
+                        settings::save(&st.state);
                     }
-                    Hit::SetTextMinus => st.state.text_pct = (st.state.text_pct - 5).clamp(85, 125),
-                    Hit::SetTextPlus => st.state.text_pct = (st.state.text_pct + 5).clamp(85, 125),
-                    Hit::SetUiMinus => st.state.ui_pct = (st.state.ui_pct - 5).clamp(80, 130),
-                    Hit::SetUiPlus => st.state.ui_pct = (st.state.ui_pct + 5).clamp(80, 130),
-                    Hit::SetTabsOnly => st.state.supported_tabs_only = !st.state.supported_tabs_only,
+                    Hit::SetTextMinus => { st.state.text_pct = (st.state.text_pct - 5).clamp(85, 125); settings::save(&st.state); }
+                    Hit::SetTextPlus => { st.state.text_pct = (st.state.text_pct + 5).clamp(85, 125); settings::save(&st.state); }
+                    Hit::SetUiMinus => { st.state.ui_pct = (st.state.ui_pct - 5).clamp(80, 130); settings::save(&st.state); }
+                    Hit::SetUiPlus => { st.state.ui_pct = (st.state.ui_pct + 5).clamp(80, 130); settings::save(&st.state); }
+                    Hit::SetTabsOnly => { st.state.supported_tabs_only = !st.state.supported_tabs_only; settings::save(&st.state); }
                     Hit::SetReset => {
                         st.state.theme_idx = 0;
                         st.state.custom_theme_path.clear();
                         st.state.text_pct = 100;
                         st.state.ui_pct = 100;
                         st.state.supported_tabs_only = true;
+                        settings::save(&st.state);
                     }
                     Hit::HeroToggle => st.state.enabled = !st.state.enabled,
                     Hit::DiscordRpcToggle => {
                         st.state.discord_rpc = !st.state.discord_rpc;
+                        settings::save(&st.state);
                         let st_txt = if st.state.site.is_empty() {
                             "Idle".into()
                         } else {
@@ -1458,6 +1461,7 @@ fn main() {
             st.fab_hwnd = fab;
             st.scale = scale;
             st.state.mods = mods::load_mods();
+            settings::load(&mut st.state);
             apply_affinity(&mut st);
         }
 

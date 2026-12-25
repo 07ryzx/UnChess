@@ -12,9 +12,7 @@ pub const TABS_H: f32 = 36.0;
 pub const CTRL_H: f32 = 58.0;
 pub const FAB_SZ: f32 = 42.0;
 
-// 100% solid opaque Chess.com dark palette (zero transparency, zero cyan)
-const C_BG: u32 = 0xFF24231F;
-const C_HEAD: u32 = 0xFF1C1B18;
+// 100% solid opaque default palette constants (zero transparency, zero cyan)
 const C_CARD: u32 = 0xFF2E2D28;
 const C_BORDER: u32 = 0xFF3E3C36;
 const C_DIV: u32 = 0xFF33312C;
@@ -252,7 +250,6 @@ pub enum Hit {
     CfgReset,
     CfgDone,
     // Settings tab controls
-    SetThemeCycle,
     SetTheme(usize),
     SetThemeCustom,
     SetTextMinus,
@@ -301,7 +298,6 @@ pub struct HitBoxes {
     pub cfg_b2: RectF,
     pub cfg_reset: RectF,
     pub cfg_done: RectF,
-    pub set_theme: RectF,
     pub set_themes: [RectF; 6],
     pub set_custom: RectF,
     pub set_text_m: RectF,
@@ -443,7 +439,6 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
     let cfg_reset = RectF { x: pad, y: fh - 34.0 * sc, width: cfw, height: 25.0 * sc };
     let cfg_done = RectF { x: pad + cfw + 6.0 * sc, y: fh - 34.0 * sc, width: cfw, height: 25.0 * sc };
 
-    let set_theme = RectF { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
     let set_custom = RectF { x: fw - pad - 24.0 * sc, y: body_top + 7.0 * sc, width: 22.0 * sc, height: 20.0 * sc };
     let mut set_themes = [RectF { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }; 6];
     let sw_gap = 4.0 * sc;
@@ -481,7 +476,7 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
         pk_auto, pk_gambit, pk_defense, pk_strategy, pk_items,
         mod_filters, mod_add, mod_rows,
         cfg_back, cfg_primary, cfg_minus, cfg_plus, cfg_b1, cfg_b2, cfg_reset, cfg_done,
-        set_theme, set_themes, set_custom, set_text_m, set_text_p, set_ui_m, set_ui_p, set_tabs_only, set_reset,
+        set_themes, set_custom, set_text_m, set_text_p, set_ui_m, set_ui_p, set_tabs_only, set_reset,
     }
 }
 
@@ -837,28 +832,6 @@ unsafe fn draw_icon_trash(g: *mut c_void, cx: f32, cy: f32, r: f32, col: u32, lw
     GdipAddPathLine(p, cx + r * 0.5, cy + r * 0.85, cx + r * 0.65, cy - r * 0.45);
     GdipDrawPath(g, pen, p);
     GdipDeletePath(p);
-    GdipDeletePen(pen);
-}
-
-unsafe fn draw_icon_eye(g: *mut c_void, cx: f32, cy: f32, r: f32, col: u32, lw: f32, slashed: bool) {
-    let mut pen = null_mut();
-    GdipCreatePen1(col, lw, 2, &mut pen);
-    GdipDrawEllipse(g, pen, cx - r, cy - r * 0.55, r * 2.0, r * 1.1);
-    fill_circle(g, col, cx - r * 0.28, cy - r * 0.28, r * 0.56, r * 0.56);
-    if slashed {
-        GdipDrawLine(g, pen, cx - r * 0.85, cy + r * 0.7, cx + r * 0.85, cy - r * 0.7);
-    }
-    GdipDeletePen(pen);
-}
-
-unsafe fn draw_icon_arrow_diag(g: *mut c_void, cx: f32, cy: f32, r: f32, col: u32, lw: f32) {
-    let mut pen = null_mut();
-    GdipCreatePen1(col, lw, 2, &mut pen);
-    GdipSetPenStartCap(pen, 2);
-    GdipSetPenEndCap(pen, 2);
-    GdipDrawLine(g, pen, cx - r * 0.7, cy + r * 0.7, cx + r * 0.6, cy - r * 0.6);
-    GdipDrawLine(g, pen, cx + r * 0.05, cy - r * 0.6, cx + r * 0.65, cy - r * 0.6);
-    GdipDrawLine(g, pen, cx + r * 0.65, cy - r * 0.6, cx + r * 0.65, cy + r * 0.05);
     GdipDeletePen(pen);
 }
 

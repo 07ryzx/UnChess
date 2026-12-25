@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UnChess — Community Forum</title>
+  <title>UnChess — Live Community Forum</title>
   <link rel="icon" type="image/svg+xml" href="/assets/unchess.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -23,6 +23,9 @@
   <style>
     .chess-bg { background-color:#eeeed2; background-image:linear-gradient(45deg,#769656 25%,transparent 25%),linear-gradient(-45deg,#769656 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#769656 75%),linear-gradient(-45deg,transparent 75%,#769656 75%); background-size:160px 160px; background-position:0 0,0 80px,80px -80px,-80px 0; }
     .chip.active { background:#81b64c; color:#fff; border-color:#457527; box-shadow:0 3px 0 0 #457527; }
+    .btn-3d { background:#81b64c; box-shadow:0 3px 0 0 #457527; transition:all 0.12s ease; }
+    .btn-3d:hover { background:#a3d160; }
+    .btn-3d:active { transform:translateY(2px); box-shadow:0 1px 0 0 #457527; }
   </style>
 </head>
 <body class="min-h-screen chess-bg text-white antialiased flex flex-col">
@@ -43,11 +46,17 @@
     </header>
 
     <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-8">
+      <!-- Forum List View -->
       <div id="list-view" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 sm:p-9 shadow-2xl">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-chessBorder pb-5">
           <div>
-            <h1 class="font-display text-3xl font-extrabold">Community Forum</h1>
-            <p class="mt-1 text-sm text-neutral-400">Real-time threads &amp; comments powered by GitHub Issues (<code class="text-chessBtnHover">7r1ft/UnChess</code>).</p>
+            <div class="flex items-center gap-2.5">
+              <h1 class="font-display text-3xl font-extrabold">Community Forum</h1>
+              <span id="sync-badge" class="inline-flex items-center gap-1.5 rounded-full border border-chessBtn/40 bg-chessBtn/15 px-2.5 py-0.5 text-[11px] font-bold text-chessBtnHover">
+                <span class="h-1.5 w-1.5 rounded-full bg-chessBtnHover animate-pulse"></span> Live Sync
+              </span>
+            </div>
+            <p class="mt-1 text-sm text-neutral-400">Real-time database powered by <strong>Netlify Blobs</strong> — auto-syncs every 5 seconds.</p>
           </div>
           <div class="flex items-center gap-2">
             <select id="sort" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs font-semibold text-white">
@@ -55,9 +64,9 @@
               <option value="popular">Most Popular</option>
               <option value="discussed">Most Discussed</option>
             </select>
-            <a href="https://github.com/7r1ft/UnChess/issues/new" target="_blank" class="rounded-lg bg-chessBtn px-3.5 py-2 text-xs font-bold text-white hover:bg-chessBtnHover">
+            <button id="open-modal" class="btn-3d rounded-lg px-4 py-2 text-xs font-extrabold text-white">
               <i class="fa-solid fa-plus mr-1"></i> New Thread
-            </a>
+            </button>
           </div>
         </div>
 
@@ -71,18 +80,50 @@
         </div>
 
         <div id="grid" class="mt-6 space-y-3">
-          <div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Loading real-time forum threads…</div>
+          <div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Syncing live threads…</div>
         </div>
       </div>
 
-      <!-- Inside-thread detail view -->
+      <!-- Inside-Thread Detail View -->
       <div id="thread-view" class="hidden rounded-2xl border border-chessBorder bg-chessDark/95 p-7 sm:p-9 shadow-2xl">
         <button id="back-btn" class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2 text-xs font-semibold hover:bg-[#312e2b]">
           <i class="fa-solid fa-arrow-left"></i> Back to Forum
         </button>
         <div id="thread-content" class="mt-5"></div>
+        <form id="reply-form" class="mt-6 rounded-xl border border-chessBorder bg-chessCard p-5 space-y-3">
+          <h3 class="font-display text-sm font-bold text-chessBtnHover">Post a Reply</h3>
+          <input id="reply-author" type="text" maxlength="40" placeholder="Your name (optional)" class="w-full rounded-lg border border-chessBorder bg-[#181715] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn" />
+          <textarea id="reply-body" required rows="3" maxlength="3000" placeholder="Write your reply…" class="w-full rounded-lg border border-chessBorder bg-[#181715] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn"></textarea>
+          <button type="submit" class="btn-3d rounded-lg px-5 py-2 text-xs font-extrabold text-white">Send Reply</button>
+        </form>
       </div>
     </main>
+
+    <!-- New Thread Modal -->
+    <div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4">
+      <form id="new-thread-form" class="w-full max-w-lg rounded-2xl border border-chessBorder bg-chessDark p-6 shadow-2xl space-y-4">
+        <div class="flex items-center justify-between">
+          <h2 class="font-display text-xl font-extrabold">New Thread</h2>
+          <button type="button" id="close-modal" class="text-neutral-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+        </div>
+        <input id="nt-title" required maxlength="120" placeholder="Thread title" class="w-full rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn" />
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <select id="nt-cat" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2.5 text-sm text-white">
+            <option>Help</option>
+            <option>Bug Report</option>
+            <option>Suggestion</option>
+            <option>Mods</option>
+            <option>Themes</option>
+          </select>
+          <input id="nt-author" maxlength="40" placeholder="Your name (optional)" class="rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn" />
+        </div>
+        <textarea id="nt-body" required rows="4" maxlength="4000" placeholder="Describe your question, bug, suggestion, mod, or theme…" class="w-full rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn"></textarea>
+        <div class="flex justify-end gap-2">
+          <button type="button" id="cancel-modal" class="rounded-lg border border-chessBorder bg-chessCard px-4 py-2 text-xs font-bold">Cancel</button>
+          <button type="submit" class="btn-3d rounded-lg px-5 py-2 text-xs font-extrabold text-white">Publish Thread</button>
+        </div>
+      </form>
+    </div>
 
     <footer class="border-t border-chessBorder bg-chessDark/95">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-5 sm:px-8 text-xs text-neutral-400">
@@ -96,130 +137,177 @@
   </div>
 
   <script>
-    const API = 'https://api.github.com/repos/7r1ft/UnChess/issues?state=all&per_page=50';
-    let issues = [];
+    const API = '/api/forum';
     let cat = 'All';
     let sort = 'newest';
+    let activeThreadId = null;
     const grid = document.getElementById('grid');
     const listView = document.getElementById('list-view');
     const threadView = document.getElementById('thread-view');
     const threadContent = document.getElementById('thread-content');
+    const syncBadge = document.getElementById('sync-badge');
+    const modal = document.getElementById('modal');
 
-    function esc(s) { return (s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
-    function matchCat(issue, c) {
-      if (c === 'All') return true;
-      const names = (issue.labels || []).map(l => (l.name || '').toLowerCase());
-      const needle = c.toLowerCase();
-      return names.some(n => n.includes(needle)) || (issue.title || '').toLowerCase().includes('[' + needle + ']');
+    function esc(s) { return String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+    function catCls(c) {
+      return c === 'Help' ? 'text-[#749bbf] border-[#749bbf]/40 bg-[#749bbf]/15'
+        : c === 'Bug Report' ? 'text-[#ee6b5e] border-[#ee6b5e]/40 bg-[#ee6b5e]/15'
+        : c === 'Suggestion' ? 'text-[#a3d160] border-[#81b64c]/40 bg-[#81b64c]/15'
+        : c === 'Mods' ? 'text-[#26c2a3] border-[#26c2a3]/40 bg-[#26c2a3]/15'
+        : 'text-[#f7c631] border-[#f7c631]/40 bg-[#f7c631]/15';
     }
-    function renderList() {
-      const items = issues
-        .filter(i => !i.pull_request && matchCat(i, cat))
-        .sort((a, b) => sort === 'popular'
-          ? ((b.reactions?.['+1'] || 0) - (a.reactions?.['+1'] || 0))
-          : sort === 'discussed'
-          ? (b.comments - a.comments)
-          : (b.created_at || '').localeCompare(a.created_at || ''));
-      if (!items.length) {
-        grid.innerHTML = `<div class="rounded-xl border border-chessBorder bg-chessCard p-6 text-center text-sm text-neutral-400">No threads found for <strong>${esc(cat)}</strong> yet. <a class="text-chessBtnHover underline ml-1" href="https://github.com/7r1ft/UnChess/issues/new" target="_blank">Start one on GitHub</a>.</div>`;
-        return;
-      }
-      grid.innerHTML = items.map(i => {
-        const labels = (i.labels || []).map(l => `<span class="rounded-full border border-chessBorder bg-[#181715] px-2.5 py-0.5 text-[11px] font-semibold text-chessBtnHover">${esc(l.name)}</span>`).join(' ');
-        const stateCls = i.state === 'open' ? 'text-chessBtnHover' : 'text-neutral-500';
-        return `<a href="#issue/${i.number}" class="block rounded-xl border border-chessBorder bg-chessCard p-5 hover:border-chessBtn transition-colors">
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2 mb-1">
-                <i class="fa-solid ${i.state === 'open' ? 'fa-circle-dot' : 'fa-circle-check'} ${stateCls} text-xs"></i>
-                <h2 class="font-display text-base font-bold text-white truncate">${esc(i.title)}</h2>
-                ${labels}
+
+    async function fetchThreads() {
+      try {
+        const r = await fetch(`${API}?category=${encodeURIComponent(cat)}&sort=${encodeURIComponent(sort)}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const { threads = [] } = await r.json();
+        syncBadge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-chessBtnHover"></span> Live Synced';
+        if (!threads.length) {
+          grid.innerHTML = `<div class="rounded-xl border border-chessBorder bg-chessCard p-8 text-center text-sm text-neutral-400">No threads in <strong>${esc(cat)}</strong> yet. Click <strong>New Thread</strong> to start one!</div>`;
+          return;
+        }
+        grid.innerHTML = threads.map(t => `
+          <a href="#thread/${esc(t.id)}" class="block rounded-xl border border-chessBorder bg-chessCard p-5 hover:border-chessBtn transition-colors">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2 mb-1">
+                  <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${catCls(t.category)}">${esc(t.category)}</span>
+                  <h2 class="font-display text-base font-bold text-white truncate">${esc(t.title)}</h2>
+                </div>
+                <p class="text-xs text-neutral-400">by <strong class="text-neutral-200">${esc(t.author)}</strong> • ${(t.createdAt || '').slice(0, 10)}</p>
               </div>
-              <p class="text-xs text-neutral-400">by <strong class="text-neutral-200">${esc(i.user?.login || 'user')}</strong> • ${(i.created_at || '').slice(0, 10)}</p>
+              <div class="flex shrink-0 items-center gap-3 text-xs text-neutral-400">
+                <span><i class="fa-solid fa-thumbs-up text-chessBtn mr-1"></i>${t.likes || 0}</span>
+                <span><i class="fa-solid fa-comment mr-1"></i>${t.replyCount || 0}</span>
+              </div>
             </div>
-            <div class="flex shrink-0 items-center gap-3 text-xs text-neutral-400">
-              <span><i class="fa-solid fa-thumbs-up text-chessBtn mr-1"></i>${i.reactions?.['+1'] || 0}</span>
-              <span><i class="fa-solid fa-comment mr-1"></i>${i.comments || 0}</span>
-            </div>
-          </div>
-        </a>`;
-      }).join('');
+          </a>`).join('');
+      } catch (_) {
+        syncBadge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-[#e0524f]"></span> Offline';
+        grid.innerHTML = '<div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Could not reach the real-time forum database. Refresh to retry or visit <a class="text-chessBtnHover underline" href="https://github.com/7r1ft/UnChess/issues" target="_blank">GitHub Issues</a>.</div>';
+      }
     }
 
-    async function openThread(num) {
-      const issue = issues.find(x => String(x.number) === String(num));
+    async function fetchThread(id) {
+      activeThreadId = id;
       listView.classList.add('hidden');
       threadView.classList.remove('hidden');
-      threadContent.innerHTML = '<p class="text-sm text-neutral-400">Loading thread &amp; comments…</p>';
-      let data = issue;
-      if (!data) {
-        const r = await fetch(`https://api.github.com/repos/7r1ft/UnChess/issues/${num}`);
-        data = await r.json();
-      }
-      let comments = [];
       try {
-        const cr = await fetch(data.comments_url);
-        if (cr.ok) comments = await cr.json();
-      } catch (_) {}
-      const cHtml = comments.length
-        ? comments.map(c => `<div class="rounded-xl border border-chessBorder bg-chessCard p-4">
-            <div class="flex items-center gap-2 text-xs text-neutral-400 mb-2">
-              <img src="${esc(c.user?.avatar_url)}" class="h-5 w-5 rounded-full" />
-              <strong class="text-neutral-200">${esc(c.user?.login)}</strong>
-              <span>• ${(c.created_at || '').slice(0, 10)}</span>
+        const r = await fetch(`${API}?id=${encodeURIComponent(id)}`, { cache: 'no-store' });
+        if (!r.ok) throw new Error();
+        const { thread: t } = await r.json();
+        const replies = (t.replies || []).map(rep => `
+          <div class="rounded-xl border border-chessBorder bg-chessCard p-4">
+            <div class="flex items-center justify-between text-xs text-neutral-400 mb-1.5">
+              <strong class="text-neutral-200">${esc(rep.author)}</strong>
+              <span>${(rep.createdAt || '').slice(0, 10)}</span>
             </div>
-            <pre class="whitespace-pre-wrap font-sans text-sm text-neutral-300 leading-relaxed">${esc(c.body)}</pre>
-          </div>`).join('')
-        : '<p class="text-sm text-neutral-500">No replies yet. Be the first to reply on GitHub.</p>';
-      threadContent.innerHTML = `
-        <h1 class="font-display text-2xl font-extrabold text-white">${esc(data.title)}</h1>
-        <p class="mt-1 text-xs text-neutral-400">#${data.number} • by <strong class="text-neutral-200">${esc(data.user?.login)}</strong> • ${(data.created_at || '').slice(0, 10)}</p>
-        <div class="mt-5 rounded-xl border border-chessBorder bg-chessCard p-5">
-          <pre class="whitespace-pre-wrap font-sans text-sm text-neutral-200 leading-relaxed">${esc(data.body || '(No description)')}</pre>
-        </div>
-        <h2 class="mt-6 mb-3 font-display text-lg font-bold">Replies (${comments.length})</h2>
-        <div class="space-y-3">${cHtml}</div>
-        <a href="${esc(data.html_url)}" target="_blank" class="mt-6 inline-flex items-center gap-2 rounded-lg bg-chessBtn px-4 py-2.5 text-xs font-bold text-white hover:bg-chessBtnHover">
-          <i class="fa-brands fa-github"></i> Reply on GitHub
-        </a>`;
+            <pre class="whitespace-pre-wrap font-sans text-sm text-neutral-300 leading-relaxed">${esc(rep.body)}</pre>
+          </div>`).join('') || '<p class="text-sm text-neutral-500">No replies yet.</p>';
+        threadContent.innerHTML = `
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${catCls(t.category)}">${esc(t.category)}</span>
+              <h1 class="mt-2 font-display text-2xl font-extrabold text-white">${esc(t.title)}</h1>
+              <p class="mt-1 text-xs text-neutral-400">by <strong class="text-neutral-200">${esc(t.author)}</strong> • ${(t.createdAt || '').slice(0, 10)}</p>
+            </div>
+            <button id="like-btn" class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-4 py-2 text-xs font-bold hover:border-chessBtn">
+              <i class="fa-solid fa-thumbs-up text-chessBtn"></i> <span id="like-cnt">${t.likes || 0}</span>
+            </button>
+          </div>
+          <div class="mt-5 rounded-xl border border-chessBorder bg-chessCard p-5">
+            <pre class="whitespace-pre-wrap font-sans text-sm text-neutral-200 leading-relaxed">${esc(t.body)}</pre>
+          </div>
+          <h2 class="mt-6 mb-3 font-display text-lg font-bold">Replies (${(t.replies || []).length})</h2>
+          <div class="space-y-3">${replies}</div>`;
+        document.getElementById('like-btn').onclick = async () => {
+          const lr = await fetch(`${API}?action=like`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ threadId: t.id }),
+          });
+          if (lr.ok) {
+            const { likes } = await lr.json();
+            document.getElementById('like-cnt').textContent = likes;
+          }
+        };
+      } catch (_) {
+        threadContent.innerHTML = '<p class="text-sm text-neutral-400">Thread not found or offline.</p>';
+      }
     }
 
     function handleHash() {
-      const m = /^#issue\/(\d+)$/.exec(location.hash);
-      if (m) openThread(m[1]);
+      const m = /^#thread\/(.+)$/.exec(location.hash);
+      if (m) fetchThread(m[1]);
       else {
+        activeThreadId = null;
         threadView.classList.add('hidden');
         listView.classList.remove('hidden');
+        fetchThreads();
       }
     }
-    window.addEventListener('hashchange', handleHash);
-    document.getElementById('back-btn').addEventListener('click', () => { location.hash = ''; });
+
+    document.getElementById('open-modal').onclick = () => modal.classList.remove('hidden');
+    document.getElementById('close-modal').onclick = () => modal.classList.add('hidden');
+    document.getElementById('cancel-modal').onclick = () => modal.classList.add('hidden');
+    document.getElementById('back-btn').onclick = () => { location.hash = ''; };
+    document.getElementById('sort').onchange = (e) => { sort = e.target.value; fetchThreads(); };
     document.querySelectorAll('.chip').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.onclick = () => {
         document.querySelectorAll('.chip').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         cat = btn.dataset.cat;
-        renderList();
-      });
+        fetchThreads();
+      };
     });
-    document.getElementById('sort').addEventListener('change', e => { sort = e.target.value; renderList(); });
 
-    async function load() {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), 7000);
-      try {
-        const r = await fetch(API, { signal: ctrl.signal, headers: { Accept: 'application/vnd.github+json' } });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        issues = await r.json();
-        renderList();
-        handleHash();
-      } catch (_) {
-        grid.innerHTML = '<div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Could not load live threads (GitHub API rate-limited or offline). <a class="text-chessBtnHover underline" href="https://github.com/7r1ft/UnChess/issues" target="_blank">Open GitHub Issues</a>.</div>';
-      } finally {
-        clearTimeout(t);
+    document.getElementById('new-thread-form').onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = {
+        title: document.getElementById('nt-title').value,
+        category: document.getElementById('nt-cat').value,
+        author: document.getElementById('nt-author').value || 'Anonymous',
+        body: document.getElementById('nt-body').value,
+      };
+      const r = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) {
+        const { thread } = await r.json();
+        e.target.reset();
+        modal.classList.add('hidden');
+        location.hash = `#thread/${thread.id}`;
       }
-    }
-    load();
+    };
+
+    document.getElementById('reply-form').onsubmit = async (e) => {
+      e.preventDefault();
+      if (!activeThreadId) return;
+      const payload = {
+        threadId: activeThreadId,
+        author: document.getElementById('reply-author').value || 'Anonymous',
+        body: document.getElementById('reply-body').value,
+      };
+      const r = await fetch(`${API}?action=reply`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) {
+        document.getElementById('reply-body').value = '';
+        fetchThread(activeThreadId);
+      }
+    };
+
+    window.addEventListener('hashchange', handleHash);
+    handleHash();
+    setInterval(() => {
+      if (activeThreadId) fetchThread(activeThreadId);
+      else fetchThreads();
+    }, 5000);
   </script>
 </body>
 </html>

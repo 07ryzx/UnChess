@@ -40,6 +40,7 @@ pub struct Move {
 }
 
 impl Move {
+    #[allow(dead_code)]
     pub fn uci(self) -> String {
         let mut s = String::with_capacity(5);
         s.push_str(&sq_name(self.from));
