@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UnChess — Documentation &amp; Mod Scripting</title>
+  <link rel="icon" type="image/svg+xml" href="/UnChess/assets/unchess.svg" />
+  <link rel="alternate icon" type="image/png" href="/UnChess/assets/unchess.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['Montserrat', 'Inter', 'sans-serif'], mono: ['JetBrains Mono', 'ui-monospace', 'monospace'] },
+          colors: { chessGreen: '#769656', chessCream: '#eeeed2', chessBtn: '#81b64c', chessBtnHover: '#a3d160', chessBtnShadow: '#457527', chessDark: '#262421', chessCard: '#21201d', chessBorder: '#3d3a36' },
+        },
+      },
+    };
+  </script>
+  <style>
+    .chess-bg { background-color:#eeeed2; background-image:linear-gradient(45deg,#769656 25%,transparent 25%),linear-gradient(-45deg,#769656 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#769656 75%),linear-gradient(-45deg,transparent 75%,#769656 75%); background-size:160px 160px; background-position:0 0,0 80px,80px -80px,-80px 0; }
+    .nav-link.active { background-color: rgba(129, 182, 76, 0.16); border-color: #81b64c; color: #a3d160; }
+    pre code { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  </style>
+</head>
+<body class="min-h-screen chess-bg text-white antialiased flex flex-col">
+  <div class="min-h-screen flex flex-col bg-black/45">
+    <header class="border-b border-chessBorder bg-chessDark/95 backdrop-blur-sm sticky top-0 z-30">
+      <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3 sm:px-8">
+        <a href="/UnChess/" class="flex items-center gap-2.5">
+          <img src="/UnChess/assets/unchess.svg" alt="UnChess" class="h-9 w-9 rounded-lg" />
+          <span class="font-display text-xl font-extrabold tracking-tight">Un<span class="text-chessBtn">Chess</span></span>
+        </a>
+        <div class="flex items-center gap-2">
+          <a href="/UnChess/docs" class="rounded-lg border border-chessBtn bg-chessBtn/15 px-3 py-2 text-xs sm:text-sm font-semibold text-chessBtnHover">Docs</a>
+          <a href="/UnChess/changelog" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Changelog</a>
+          <a href="/UnChess/community" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Community</a>
+          <a href="https://github.com/7r1ft/UnChess" target="_blank" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]"><i class="fa-brands fa-github"></i></a>
+        </div>
+      </div>
+    </header>
+
+    <div class="mx-auto w-full max-w-6xl flex-1 px-4 py-8 sm:px-8 grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6">
+      <aside class="lg:sticky lg:top-20 self-start rounded-2xl border border-chessBorder bg-chessDark/95 p-4 shadow-xl">
+        <p class="px-3 text-[11px] font-bold uppercase tracking-wider text-neutral-400 mb-2">Documentation</p>
+        <nav class="flex flex-col gap-1 text-sm">
+          <a href="#getting-started" class="nav-link active rounded-lg border border-transparent px-3 py-2 font-medium text-neutral-300 hover:bg-chessCard">Getting Started</a>
+          <a href="#settings" class="nav-link rounded-lg border border-transparent px-3 py-2 font-medium text-neutral-300 hover:bg-chessCard">Settings &amp; Themes</a>
+          <a href="#stealth" class="nav-link rounded-lg border border-transparent px-3 py-2 font-medium text-neutral-300 hover:bg-chessCard">Stealth &amp; Hotkeys</a>
+          <a href="#discord-rpc" class="nav-link rounded-lg border border-transparent px-3 py-2 font-medium text-neutral-300 hover:bg-chessCard">Discord RPC</a>
+        </nav>
+        <p class="px-3 text-[11px] font-bold uppercase tracking-wider text-neutral-400 mt-5 mb-2">Mod Scripting</p>
+        <nav class="flex flex-col gap-1 text-sm">
+          <a href="#mods-api" class="nav-link rounded-lg border border-transparent px-3 py-2 font-medium text-neutral-300 hover:bg-chessCard">HTTP API Endpoints</a>
+          <a href="#mods-icons" class="nav-link rounded-lg border border-transparent px-3 py-2 font-medium text-neutral-300 hover:bg-chessCard">Icons &amp; Thumbnails</a>
+          <a href="#mods-example" class="nav-link rounded-lg border border-transparent px-3 py-2 font-medium text-neutral-300 hover:bg-chessCard">Example JS Mod</a>
+        </nav>
+      </aside>
+
+      <main class="flex flex-col gap-6">
+        <section class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 sm:p-9 shadow-2xl">
+          <h1 class="font-display text-3xl sm:text-4xl font-extrabold">UnChess Documentation</h1>
+          <p class="mt-3 text-sm sm:text-base text-neutral-300 leading-relaxed max-w-2xl">
+            Native Windows overlay (<code class="text-chessBtnHover">UnChess.exe</code>) paired with a read-only isolated-world extension for <strong>Chess.com</strong>, <strong>Lichess.org</strong>, and <strong>Duolingo Chess</strong>. Made by <strong>7r1ft</strong>.
+          </p>
+        </section>
+
+        <section id="getting-started" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 shadow-xl scroll-mt-24">
+          <h2 class="font-display text-2xl font-bold">Getting Started</h2>
+          <ol class="mt-4 space-y-2.5 text-sm text-neutral-300 list-decimal list-inside">
+            <li>Download <code class="text-chessBtnHover">UnChess.exe</code> from <a href="https://github.com/7r1ft/UnChess/releases" target="_blank" class="text-chessBtnHover underline">GitHub Releases</a>.</li>
+            <li>Load <code class="text-neutral-200">ext\</code> in Helium/Chrome/Edge/Brave (<code class="text-neutral-200">chrome://extensions</code> → Load unpacked) or <code class="text-neutral-200">ext-ff\manifest.json</code> in Firefox/Zen.</li>
+            <li>Open any Chess.com, Lichess.org, or Duolingo Chess tab.</li>
+          </ol>
+        </section>
+
+        <section id="settings" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 shadow-xl scroll-mt-24">
+          <h2 class="font-display text-2xl font-bold">Settings &amp; Themes</h2>
+          <p class="mt-2 text-sm text-neutral-300">Open the gear icon tab to customize:</p>
+          <ul class="mt-3 space-y-2 text-sm text-neutral-300 list-disc list-inside">
+            <li><strong>Built-in Themes</strong>: <code>Chess</code>, <code>Lichess</code>, <code>Duolingo</code>, <code>Solarized Dark</code>, <code>Solarized Light</code>, <code>Catpuccino</code>.</li>
+            <li><strong>Custom Theme Loader</strong>: click <strong>+</strong> beside Theme to load a <code>.json</code> or <code>.txt</code> palette (<code>bg</code>, <code>head</code>, <code>card</code>, <code>border</code>, <code>btn</code>, <code>accent</code>, <code>text</code>).</li>
+            <li><strong>Text Size</strong>: 85%–125%. <strong>UI Size</strong>: 80%–130%.</li>
+            <li><strong>Chess Tabs Only</strong>: auto-hides the overlay on non-chess tabs.</li>
+          </ul>
+        </section>
+
+        <section id="stealth" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 shadow-xl scroll-mt-24">
+          <h2 class="font-display text-2xl font-bold">Stealth &amp; Hotkeys</h2>
+          <ul class="mt-3 space-y-2 text-sm text-neutral-300 list-disc list-inside">
+            <li><kbd class="rounded border border-chessBorder bg-chessCard px-2 py-0.5 text-xs font-mono text-chessBtnHover">F8</kbd> / <kbd class="rounded border border-chessBorder bg-chessCard px-2 py-0.5 text-xs font-mono text-chessBtnHover">Insert</kbd> — toggle overlay visibility.</li>
+            <li><kbd class="rounded border border-chessBorder bg-chessCard px-2 py-0.5 text-xs font-mono text-chessBtnHover">F9</kbd> — pause / resume hints.</li>
+            <li><kbd class="rounded border border-chessBorder bg-chessCard px-2 py-0.5 text-xs font-mono text-chessBtnHover">F10</kbd> — instant Panic Hide.</li>
+            <li><strong>Hide Shot</strong> enforces <code>WDA_EXCLUDEFROMCAPTURE (0x11)</code>. <strong>Hide Rec</strong> polls recorders via zero-console Win32 Toolhelp32.</li>
+          </ul>
+        </section>
+
+        <section id="discord-rpc" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 shadow-xl scroll-mt-24">
+          <h2 class="font-display text-2xl font-bold">Discord Rich Presence</h2>
+          <p class="mt-2 text-sm text-neutral-300">Enabled by default on the Home tab using public UnChess Application ID <code class="text-chessBtnHover">1585911772148404227</code> over Windows named pipe <code class="text-neutral-200">\\.\pipe\discord-ipc-0..9</code>.</p>
+        </section>
+
+        <section id="mods-api" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 shadow-xl scroll-mt-24">
+          <h2 class="font-display text-2xl font-bold">Local Mod HTTP APIs</h2>
+          <div class="mt-4 space-y-3 text-xs">
+            <div class="rounded-xl border border-chessBorder bg-chessCard p-4">
+              <p class="font-mono text-chessBtnHover">GET http://127.0.0.1:47821/unchess-local/mods</p>
+              <p class="mt-1 text-neutral-400">Enabled mods with config values, icons, and thumbnails.</p>
+              <pre class="mt-2 overflow-x-auto rounded-lg bg-[#181715] p-3 text-neutral-200"><code>{
+  "mods": [
+    {
+      "id": "user_1",
+      "name": "My Mod",
+      "desc": "Custom JS mod",
+      "sites": "chess,lichess,duolingo",
+      "cfg": "my_mod",
+      "kind": "file",
+      "val": 100,
+      "b1": true,
+      "b2": false,
+      "icon": "icons/my_mod.png",
+      "thumb": "thumbs/my_mod.png"
+    }
+  ]
+}</code></pre>
+            </div>
+            <div class="rounded-xl border border-chessBorder bg-chessCard p-4">
+              <p class="font-mono text-chessBtnHover">GET http://127.0.0.1:47821/unchess-local/theme</p>
+              <p class="mt-1 text-neutral-400">Active theme name, text/UI scale percentages, and hex color tokens.</p>
+            </div>
+            <div class="rounded-xl border border-chessBorder bg-chessCard p-4">
+              <p class="font-mono text-chessBtnHover">GET http://127.0.0.1:47821/unchess-local/rpc</p>
+              <p class="mt-1 text-neutral-400">Discord RPC toggle state, active site, player color, and game phase.</p>
+            </div>
+            <div class="rounded-xl border border-chessBorder bg-chessCard p-4">
+              <p class="font-mono text-chessBtnHover">GET http://127.0.0.1:47821/unchess-local/status</p>
+              <p class="mt-1 text-neutral-400">Live connection state, FEN, arrow count, row count, and DOM freshness.</p>
+            </div>
+          </div>
+        </section>
+
+        <section id="mods-icons" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 shadow-xl scroll-mt-24">
+          <h2 class="font-display text-2xl font-bold">Mod Icons &amp; Thumbnails</h2>
+          <p class="mt-2 text-sm text-neutral-300">
+            <code>%LOCALAPPDATA%\UnChess\mods.tsv</code> now stores 15 tab-separated columns:
+          </p>
+          <pre class="mt-3 overflow-x-auto rounded-xl border border-chessBorder bg-[#181715] p-4 text-xs text-neutral-200"><code>id	name	desc	sites	enabled	builtin	cfg_label	cfg_value	cfg_kind	js_path	slider_val	bool1	bool2	icon	thumb</code></pre>
+          <p class="mt-2 text-xs text-neutral-400">Both <code>icon</code> and <code>thumb</code> accept relative or absolute PNG/SVG paths or URLs and are returned in <code>GET /unchess-local/mods</code>.</p>
+        </section>
+
+        <section id="mods-example" class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 shadow-xl scroll-mt-24">
+          <h2 class="font-display text-2xl font-bold">Example JS Mod (Theme + Config Sync)</h2>
+          <pre class="mt-3 overflow-x-auto rounded-xl border border-chessBorder bg-[#181715] p-4 text-xs text-neutral-200 leading-relaxed"><code>async function syncMyMod() {
+  const [modsRes, themeRes] = await Promise.all([
+    fetch("http://127.0.0.1:47821/unchess-local/mods", { cache: "no-store" }),
+    fetch("http://127.0.0.1:47821/unchess-local/theme", { cache: "no-store" }),
+  ]);
+  const { mods } = await modsRes.json();
+  const theme = await themeRes.json();
+  const mine = mods.find((m) => m.cfg === "my_mod");
+  if (!mine) return;
+
+  const board = document.querySelector("wc-chess-board, cg-board");
+  if (board) {
+    board.style.opacity = String(Math.max(0.2, Math.min(1, mine.val / 100)));
+    board.style.outline = mine.b1 ? `3px solid ${theme.colors.accent}` : "none";
+  }
+}
+setInterval(syncMyMod, 2000);
+syncMyMod();</code></pre>
+        </section>
+      </main>
+    </div>
+
+    <footer class="border-t border-chessBorder bg-chessDark/95 mt-8">
+      <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-5 sm:px-8 text-xs text-neutral-400">
+        <span>UnChess • Made by 7r1ft • 7r1ft/UnChess</span>
+        <div class="flex gap-4">
+          <a href="/UnChess/changelog" class="text-chessBtnHover hover:underline">Changelog</a>
+          <a href="/UnChess/community" class="text-chessBtnHover hover:underline">Community</a>
+        </div>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

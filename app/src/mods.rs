@@ -54,6 +54,8 @@ pub struct ModItem {
     pub bool1: bool,
     pub bool2_label: String,
     pub bool2: bool,
+    pub icon: String,
+    pub thumb: String,
 }
 
 pub fn default_mods() -> Vec<ModItem> {
@@ -115,6 +117,8 @@ pub fn load_mods() -> Vec<ModItem> {
             bool1,
             bool2_label: base.map(|b| b.bool2_label.clone()).unwrap_or_else(|| "Strict Mode".into()),
             bool2,
+            icon: parts.get(13).map(|s| (*s).to_string()).unwrap_or_default(),
+            thumb: parts.get(14).map(|s| (*s).to_string()).unwrap_or_default(),
         });
     }
     out
@@ -125,7 +129,7 @@ pub fn save_mods(mods: &[ModItem]) {
     let mut out = String::new();
     for m in mods {
         out.push_str(&format!(
-            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
             clean_field(&m.id),
             clean_field(&m.name),
             clean_field(&m.desc),
@@ -139,6 +143,8 @@ pub fn save_mods(mods: &[ModItem]) {
             m.slider_val,
             if m.bool1 { "1" } else { "0" },
             if m.bool2 { "1" } else { "0" },
+            clean_field(&m.icon),
+            clean_field(&m.thumb),
         ));
     }
     let _ = std::fs::write(p, out);
@@ -193,14 +199,18 @@ pub fn to_json(mods: &[ModItem]) -> String {
     for m in mods {
         if !m.enabled { continue; }
         arr.push(format!(
-            "{{\"id\":\"{}\",\"sites\":\"{}\",\"cfg\":\"{}\",\"kind\":\"{}\",\"val\":{},\"b1\":{},\"b2\":{}}}",
+            "{{\"id\":\"{}\",\"name\":\"{}\",\"desc\":\"{}\",\"sites\":\"{}\",\"cfg\":\"{}\",\"kind\":\"{}\",\"val\":{},\"b1\":{},\"b2\":{},\"icon\":\"{}\",\"thumb\":\"{}\"}}",
             json_esc(&m.id),
+            json_esc(&m.name),
+            json_esc(&m.desc),
             json_esc(&m.sites),
             json_esc(&m.cfg_value),
             json_esc(&m.cfg_kind),
             m.slider_val,
             m.bool1,
             m.bool2,
+            json_esc(&m.icon),
+            json_esc(&m.thumb),
         ));
     }
     format!("{{\"mods\":[{}]}}", arr.join(","))
@@ -232,6 +242,8 @@ pub fn add_js_mod(mods: &mut Vec<ModItem>, path: &str) {
         bool1: true,
         bool2_label: "Strict Mode".into(),
         bool2: false,
+        icon: String::new(),
+        thumb: String::new(),
     });
     save_mods(mods);
 }

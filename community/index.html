@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UnChess — Community</title>
+  <link rel="icon" type="image/svg+xml" href="/UnChess/assets/unchess.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['Montserrat', 'Inter', 'sans-serif'] },
+          colors: { chessGreen: '#769656', chessCream: '#eeeed2', chessBtn: '#81b64c', chessBtnHover: '#a3d160', chessBtnShadow: '#457527', chessDark: '#262421', chessCard: '#21201d', chessBorder: '#3d3a36' },
+        },
+      },
+    };
+  </script>
+  <style>
+    .chess-bg { background-color:#eeeed2; background-image:linear-gradient(45deg,#769656 25%,transparent 25%),linear-gradient(-45deg,#769656 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#769656 75%),linear-gradient(-45deg,transparent 75%,#769656 75%); background-size:160px 160px; background-position:0 0,0 80px,80px -80px,-80px 0; }
+    .chip.active { background:#81b64c; color:#fff; border-color:#457527; box-shadow:0 3px 0 0 #457527; }
+  </style>
+</head>
+<body class="min-h-screen chess-bg text-white antialiased flex flex-col">
+  <div class="min-h-screen flex flex-col bg-black/45">
+    <header class="border-b border-chessBorder bg-chessDark/95 backdrop-blur-sm sticky top-0 z-30">
+      <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-8">
+        <a href="/UnChess/" class="flex items-center gap-2.5">
+          <img src="/UnChess/assets/unchess.svg" alt="UnChess" class="h-9 w-9 rounded-lg" />
+          <span class="font-display text-xl font-extrabold tracking-tight">Un<span class="text-chessBtn">Chess</span></span>
+        </a>
+        <div class="flex items-center gap-2">
+          <a href="/UnChess/docs" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Docs</a>
+          <a href="/UnChess/changelog" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Changelog</a>
+          <a href="/UnChess/community" class="rounded-lg border border-chessBtn bg-chessBtn/15 px-3 py-2 text-xs sm:text-sm font-semibold text-chessBtnHover">Community</a>
+          <a href="https://github.com/7r1ft/UnChess" target="_blank" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]"><i class="fa-brands fa-github"></i></a>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-8">
+      <div class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 sm:p-9 shadow-2xl">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-chessBorder pb-5">
+          <div>
+            <h1 class="font-display text-3xl font-extrabold">Community</h1>
+            <p class="mt-1 text-sm text-neutral-400">Browse help threads, bug reports, JS mods, and custom themes.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="sort" class="text-xs font-semibold text-neutral-400">Sort:</label>
+            <select id="sort" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-chessBtn">
+              <option value="newest">Newest</option>
+              <option value="popular">Most Popular</option>
+              <option value="discussed">Most Discussed</option>
+            </select>
+            <a href="https://github.com/7r1ft/UnChess/issues/new" target="_blank" class="rounded-lg bg-chessBtn px-3.5 py-2 text-xs font-bold text-white hover:bg-chessBtnHover">
+              <i class="fa-solid fa-plus mr-1"></i> Post
+            </a>
+          </div>
+        </div>
+
+        <!-- Filter Chips -->
+        <div class="mt-5 flex flex-wrap gap-2">
+          <button data-cat="All" class="chip active rounded-lg border border-chessBorder bg-chessCard px-3.5 py-1.5 text-xs font-bold">All</button>
+          <button data-cat="Help" class="chip rounded-lg border border-chessBorder bg-chessCard px-3.5 py-1.5 text-xs font-bold text-neutral-300">Help</button>
+          <button data-cat="Bug Report" class="chip rounded-lg border border-chessBorder bg-chessCard px-3.5 py-1.5 text-xs font-bold text-neutral-300">Bug Report</button>
+          <button data-cat="Mods" class="chip rounded-lg border border-chessBorder bg-chessCard px-3.5 py-1.5 text-xs font-bold text-neutral-300">Mods</button>
+          <button data-cat="Themes" class="chip rounded-lg border border-chessBorder bg-chessCard px-3.5 py-1.5 text-xs font-bold text-neutral-300">Themes</button>
+        </div>
+
+        <div id="grid" class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+    </main>
+
+    <footer class="border-t border-chessBorder bg-chessDark/95">
+      <div class="mx-auto flex max-w-5xl flex-col sm:flex-row items-center justify-between gap-4 px-4 py-5 sm:px-8">
+        <div class="flex gap-3">
+          <a href="https://discord.gg/QCfm2bWtbw" target="_blank" class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2 text-xs font-semibold hover:border-[#5865F2]"><i class="fa-brands fa-discord text-[#5865F2]"></i> KX Team</a>
+          <a href="https://discord.gg/483rpFaKNR" target="_blank" class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2 text-xs font-semibold hover:border-[#5865F2]"><i class="fa-brands fa-discord text-[#5865F2]"></i> 7anon</a>
+        </div>
+        <span class="text-xs text-neutral-400">UnChess • Made by 7r1ft</span>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const posts = [
+      { title: 'How to reload UnChess Reader in Helium after updating', cat: 'Help', author: '7r1ft', date: '2026-12-25', likes: 24, comments: 5, body: 'Open helium://extensions, click Reload on UnChess Reader, and refresh your chess tab.' },
+      { title: 'Catpuccino & Solarized Dark Custom Theme JSONs', cat: 'Themes', author: '7r1ft', date: '2026-12-25', likes: 41, comments: 9, body: 'Load custom .json theme files straight from Settings → Theme (+) to customize bg, head, card, border, accent, and text.' },
+      { title: 'Minimal Focus JS Mod Template (with Slider + Switches)', cat: 'Mods', author: '7r1ft', date: '2026-12-24', likes: 38, comments: 7, body: 'Uses GET /unchess-local/mods with icon, thumb, val, b1, and b2 fields to sync live settings into Chess.com and Lichess.' },
+      { title: 'Overlay not hiding on non-chess tabs on older v2.2.7', cat: 'Bug Report', author: 'community', date: '2026-12-24', likes: 19, comments: 4, body: 'Fixed in v2.2.8+ via tab_ping heartbeats and the Chess Tabs Only toggle in Settings.' },
+      { title: 'Report a Bug on GitHub Issues', cat: 'Bug Report', author: '7r1ft', date: '2026-12-23', likes: 12, comments: 2, body: 'Include your UnChess version, browser (Helium/Chrome/Firefox), site, and whether Hide Shot or Hide Rec was active.' },
+      { title: 'Mod API: Reading Live Theme & Discord RPC State', cat: 'Mods', author: '7r1ft', date: '2026-12-25', likes: 29, comments: 6, body: 'Fetch /unchess-local/theme and /unchess-local/rpc so your JS mods automatically match the active overlay theme.' },
+    ];
+    let cat = 'All';
+    let sort = 'newest';
+    const grid = document.getElementById('grid');
+    function badgeColor(c) {
+      return c === 'Help' ? 'text-[#5c8bb0] border-[#5c8bb0]/40 bg-[#5c8bb0]/15'
+        : c === 'Bug Report' ? 'text-[#e0524f] border-[#e0524f]/40 bg-[#e0524f]/15'
+        : c === 'Mods' ? 'text-chessBtnHover border-chessBtn/40 bg-chessBtn/15'
+        : 'text-[#e69f45] border-[#e69f45]/40 bg-[#e69f45]/15';
+    }
+    function render() {
+      const items = posts
+        .filter(p => cat === 'All' || p.cat === cat)
+        .sort((a, b) => sort === 'popular' ? b.likes - a.likes : sort === 'discussed' ? b.comments - a.comments : b.date.localeCompare(a.date));
+      grid.innerHTML = items.map(p => `
+        <article class="rounded-xl border border-chessBorder bg-chessCard p-5 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badgeColor(p.cat)}">${p.cat}</span>
+              <span class="text-xs text-neutral-500">${p.date}</span>
+            </div>
+            <h2 class="font-display text-base font-bold text-white">${p.title}</h2>
+            <p class="mt-1.5 text-sm text-neutral-400 leading-relaxed">${p.body}</p>
+          </div>
+          <div class="mt-4 flex items-center justify-between text-xs text-neutral-400 border-t border-chessBorder/60 pt-3">
+            <span>by <strong class="text-neutral-200">${p.author}</strong></span>
+            <span class="flex gap-3"><span><i class="fa-solid fa-heart text-chessBtn mr-1"></i>${p.likes}</span><span><i class="fa-solid fa-comment mr-1"></i>${p.comments}</span></span>
+          </div>
+        </article>`).join('');
+    }
+    document.querySelectorAll('.chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        cat = btn.dataset.cat;
+        render();
+      });
+    });
+    document.getElementById('sort').addEventListener('change', e => { sort = e.target.value; render(); });
+    render();
+  </script>
+</body>
+</html>

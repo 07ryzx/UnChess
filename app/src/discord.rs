@@ -8,7 +8,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 // Set your Discord Developer Application ID here for custom branding/assets.
-const DISCORD_APP_ID: &str = "1320000000000000000";
+const DISCORD_APP_ID: &str = "1585911772148404227";
 
 #[derive(Clone, PartialEq, Eq)]
 struct RpcSnapshot {

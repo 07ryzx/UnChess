@@ -4,6 +4,7 @@ mod chess;
 mod discord;
 mod mods;
 mod openings;
+mod theme;
 mod ui;
 mod updater;
 mod win;
@@ -257,10 +258,10 @@ fn render_all(force: bool) {
         let now = unsafe { GetTickCount64() };
         let last_ping = LAST_PING_MS.load(Ordering::Relaxed);
         let ping_fresh = last_ping != 0 && now.saturating_sub(last_ping) <= 3200;
-        // Show panel & FAB ONLY on active supported tabs (Chess.com, Lichess, Duolingo).
-        // Stay visible through page refreshes/SPA nav/bfcache on those tabs; hide on YouTube/Discord/etc.
+        // Show panel & FAB on active supported tabs (Chess.com, Lichess, Duolingo) when supported_tabs_only is ON.
+        let tabs_ok = !st.state.supported_tabs_only || ping_fresh;
         let show_ok = !PANIC_HIDDEN.load(Ordering::Relaxed)
-            && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || (st.browser_fg && ping_fresh));
+            && (CAPTURE_VISIBLE.load(Ordering::Relaxed) || (st.browser_fg && tabs_ok));
         (
             st.state.clone(), st.scale, st.hover, st.fab_hover, show_ok,
             st.panel_moved, st.fab_moved, st.arrows_hwnd, st.panel_hwnd, st.fab_hwnd,
@@ -318,6 +319,23 @@ fn handle_payload(body: &str) -> Option<String> {
     if body == "__MODS__" {
         let st = app().lock().unwrap();
         return Some(mods::to_json(&st.state.mods));
+    }
+    if body == "__THEME__" {
+        let st = app().lock().unwrap();
+        let base = theme::get(st.state.theme_idx);
+        let th = if !st.state.custom_theme_path.is_empty() {
+            theme::load_custom_overrides(&st.state.custom_theme_path, base)
+        } else {
+            base
+        };
+        return Some(theme::to_json(&th, st.state.text_pct, st.state.ui_pct, &st.state.custom_theme_path));
+    }
+    if body == "__RPC__" {
+        let st = app().lock().unwrap();
+        return Some(format!(
+            "{{\"enabled\":{},\"site\":\"{}\",\"color\":\"{}\",\"phase\":\"{}\"}}",
+            st.state.discord_rpc, st.state.site, st.state.my_color, st.state.phase
+        ));
     }
     if body == "__STATUS__" {
         let now = unsafe { GetTickCount64() };
@@ -470,6 +488,10 @@ fn serve_http() {
                 (204, "No Content", None)
             } else if head.starts_with("GET ") && head.contains("/unchess-local/mods") {
                 (200, "OK", handle_payload("__MODS__"))
+            } else if head.starts_with("GET ") && head.contains("/unchess-local/theme") {
+                (200, "OK", handle_payload("__THEME__"))
+            } else if head.starts_with("GET ") && head.contains("/unchess-local/rpc") {
+                (200, "OK", handle_payload("__RPC__"))
             } else if head.starts_with("GET ") && head.contains("/unchess-local/") {
                 (200, "OK", handle_payload("__STATUS__"))
             } else if head.starts_with("POST ") && head.contains("/unchess-local/") {
@@ -843,7 +865,8 @@ fn hit_test(hwnd: HWND, x: i32, y: i32) -> Hit {
     let fh = (r.bottom - r.top) as f32;
     let (sc, s_snap) = {
         let st = app().lock().unwrap();
-        (st.scale as f32, st.state.clone())
+        let ui_sc = st.scale as f32 * (st.state.ui_pct.clamp(80, 130) as f32 / 100.0);
+        (ui_sc, st.state.clone())
     };
     let b = ui::compute_hits(&s_snap, fw, sc, fh);
     let (fx, fy) = (x as f32, y as f32);
@@ -853,6 +876,7 @@ fn hit_test(hwnd: HWND, x: i32, y: i32) -> Hit {
     if ui::in_rect(&b.tabs[1], fx, fy) { return Hit::TabChess; }
     if ui::in_rect(&b.tabs[2], fx, fy) { return Hit::TabCheats; }
     if ui::in_rect(&b.tabs[3], fx, fy) { return Hit::TabMods; }
+    if ui::in_rect(&b.tabs[4], fx, fy) { return Hit::TabSettings; }
     if s_snap.active_tab == 0 {
         if ui::in_rect(&b.hero, fx, fy) { return Hit::HeroToggle; }
         if ui::in_rect(&b.discord_rpc, fx, fy) { return Hit::DiscordRpcToggle; }
@@ -862,6 +886,15 @@ fn hit_test(hwnd: HWND, x: i32, y: i32) -> Hit {
     } else if s_snap.active_tab == 1 {
         if ui::in_rect(&b.move_class, fx, fy) { return Hit::MoveClassToggle; }
         if ui::in_rect(&b.reset_stats, fx, fy) { return Hit::ResetStats; }
+    } else if s_snap.active_tab == 4 {
+        if ui::in_rect(&b.set_theme, fx, fy) { return Hit::SetThemeCycle; }
+        if ui::in_rect(&b.set_custom, fx, fy) { return Hit::SetThemeCustom; }
+        if ui::in_rect(&b.set_text_m, fx, fy) { return Hit::SetTextMinus; }
+        if ui::in_rect(&b.set_text_p, fx, fy) { return Hit::SetTextPlus; }
+        if ui::in_rect(&b.set_ui_m, fx, fy) { return Hit::SetUiMinus; }
+        if ui::in_rect(&b.set_ui_p, fx, fy) { return Hit::SetUiPlus; }
+        if ui::in_rect(&b.set_tabs_only, fx, fy) { return Hit::SetTabsOnly; }
+        if ui::in_rect(&b.set_reset, fx, fy) { return Hit::SetReset; }
     } else if s_snap.active_tab == 3 {
         if s_snap.mod_cfg_idx.is_some() {
             if ui::in_rect(&b.cfg_back, fx, fy) { return Hit::CfgBack; }
@@ -966,6 +999,15 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                 open_url("https://7r1ft.github.io/UnChess/");
                 return 0;
             }
+            if t == Hit::SetThemeCustom {
+                if let Some(path) = pick_file(hwnd, "Load Custom Theme", &[("Theme Files (*.json;*.txt)", "*.json;*.txt"), ("All Files", "*.*")]) {
+                    let mut st = app().lock().unwrap();
+                    st.state.custom_theme_path = path;
+                    st.state.rev = st.state.rev.wrapping_add(1);
+                }
+                render_all(true);
+                return 0;
+            }
             if t == Hit::ModAdd {
                 if let Some(path) = pick_file(hwnd, "Select JS Mod", &[("JavaScript (*.js)", "*.js"), ("All Files", "*.*")]) {
                     let mut st = app().lock().unwrap();
@@ -1025,6 +1067,23 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                     Hit::TabChess => { st.state.active_tab = 1; st.state.mod_cfg_idx = None; }
                     Hit::TabCheats => { st.state.active_tab = 2; st.state.mod_cfg_idx = None; }
                     Hit::TabMods => st.state.active_tab = 3,
+                    Hit::TabSettings => { st.state.active_tab = 4; st.state.mod_cfg_idx = None; }
+                    Hit::SetThemeCycle => {
+                        st.state.custom_theme_path.clear();
+                        st.state.theme_idx = (st.state.theme_idx + 1) % theme::THEMES.len();
+                    }
+                    Hit::SetTextMinus => st.state.text_pct = (st.state.text_pct - 5).clamp(85, 125),
+                    Hit::SetTextPlus => st.state.text_pct = (st.state.text_pct + 5).clamp(85, 125),
+                    Hit::SetUiMinus => st.state.ui_pct = (st.state.ui_pct - 5).clamp(80, 130),
+                    Hit::SetUiPlus => st.state.ui_pct = (st.state.ui_pct + 5).clamp(80, 130),
+                    Hit::SetTabsOnly => st.state.supported_tabs_only = !st.state.supported_tabs_only,
+                    Hit::SetReset => {
+                        st.state.theme_idx = 0;
+                        st.state.custom_theme_path.clear();
+                        st.state.text_pct = 100;
+                        st.state.ui_pct = 100;
+                        st.state.supported_tabs_only = true;
+                    }
                     Hit::HeroToggle => st.state.enabled = !st.state.enabled,
                     Hit::DiscordRpcToggle => {
                         st.state.discord_rpc = !st.state.discord_rpc;
@@ -1125,7 +1184,7 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                         let f = st.state.fen.clone();
                         if !f.is_empty() { copy_clipboard(&f); st.state.note = "FEN copied".into(); }
                     }
-                    Hit::None | Hit::Kill | Hit::CheckUpdate | Hit::Website | Hit::ModAdd | Hit::CfgPrimary => {}
+                    Hit::None | Hit::Kill | Hit::CheckUpdate | Hit::Website | Hit::ModAdd | Hit::CfgPrimary | Hit::SetThemeCustom => {}
                 }
                 st.hover = Hit::None;
                 st.state.rev = st.state.rev.wrapping_add(1);

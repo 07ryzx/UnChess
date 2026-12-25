@@ -30,7 +30,7 @@ impl UpdateChannel {
     }
 }
 
-pub const CURRENT_VERSION: &str = "2.2.8";
+pub const CURRENT_VERSION: &str = "2.2.9";
 pub const BLOCK_SIZE: usize = 4096;
 const REPO_HOST: &str = "api.github.com";
 

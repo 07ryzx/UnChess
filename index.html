@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UnChess — Releases v2.2.8</title>
+  <title>UnChess — Releases v2.2.9</title>
   <link rel="icon" type="image/svg+xml" href="assets/unchess.svg" />
   <link rel="alternate icon" type="image/png" href="assets/unchess.png" />
   <!-- Google Fonts: Montserrat for Chess.com-style bold headings & Inter for clean UI -->
@@ -109,11 +109,27 @@
           </div>
 
           <a
-            href="docs.html"
+            href="/UnChess/docs"
             class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#312e2b] transition-colors"
           >
             <i class="fa-solid fa-book text-chessBtn"></i>
             <span class="hidden sm:inline">Docs</span>
+          </a>
+
+          <a
+            href="/UnChess/changelog"
+            class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#312e2b] transition-colors"
+          >
+            <i class="fa-solid fa-clock-rotate-left text-chessBtn"></i>
+            <span class="hidden sm:inline">Changelog</span>
+          </a>
+
+          <a
+            href="/UnChess/community"
+            class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold text-white hover:bg-[#312e2b] transition-colors"
+          >
+            <i class="fa-solid fa-users text-chessBtn"></i>
+            <span class="hidden sm:inline">Community</span>
           </a>
 
           <a
@@ -140,10 +156,14 @@
           </div>
 
           <h1
-            class="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight"
-            data-i18n="heroTitle"
+            class="font-display text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight flex flex-wrap items-center justify-center gap-3"
           >
-            Play Smarter with UnChess
+            <span>Play</span>
+            <span class="inline-flex items-center gap-2">
+              <span class="text-chessBtnHover">Smarter</span>
+              <img src="/UnChess/assets/brilliant.svg" alt="Brilliant" class="h-10 w-10 sm:h-12 sm:w-12" />
+            </span>
+            <span>with UnChess</span>
           </h1>
 
           <p

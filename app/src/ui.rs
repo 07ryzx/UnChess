@@ -106,10 +106,15 @@ pub struct UiState {
     pub book_cat: Category,
     pub book_idx: usize,
     pub picker_open: bool,
-    pub active_tab: u8, // 0=Home, 1=Chess, 2=Cheats, 3=Mods
+    pub active_tab: u8, // 0=Home, 1=Chess, 2=Cheats, 3=Mods, 4=Settings
     pub mod_filter: ModFilter,
     pub mod_cfg_idx: Option<usize>, // Some(idx) opens Minecraft Mod Menu-style config screen
     pub mods: Vec<ModItem>,
+    pub theme_idx: usize,
+    pub custom_theme_path: String,
+    pub text_pct: i32,
+    pub ui_pct: i32,
+    pub supported_tabs_only: bool,
     pub my_turn: bool,
     pub accuracy: i32,
     pub counts: ClassCounts,
@@ -161,6 +166,11 @@ impl Default for UiState {
             mod_filter: ModFilter::All,
             mod_cfg_idx: None,
             mods: crate::mods::default_mods(),
+            theme_idx: 0,
+            custom_theme_path: String::new(),
+            text_pct: 100,
+            ui_pct: 100,
+            supported_tabs_only: true,
             my_turn: true,
             accuracy: 100,
             counts: ClassCounts::default(),
@@ -200,6 +210,7 @@ pub enum Hit {
     TabChess,
     TabCheats,
     TabMods,
+    TabSettings,
     HeroToggle,
     DiscordRpcToggle,
     CheckUpdate,
@@ -240,12 +251,21 @@ pub enum Hit {
     CfgBool2,
     CfgReset,
     CfgDone,
+    // Settings tab controls
+    SetThemeCycle,
+    SetThemeCustom,
+    SetTextMinus,
+    SetTextPlus,
+    SetUiMinus,
+    SetUiPlus,
+    SetTabsOnly,
+    SetReset,
 }
 
 pub struct HitBoxes {
     pub kill: RectF,
     pub close: RectF,
-    pub tabs: [RectF; 4],
+    pub tabs: [RectF; 5],
     pub hero: RectF,
     pub discord_rpc: RectF,
     pub check_update: RectF,
@@ -280,6 +300,14 @@ pub struct HitBoxes {
     pub cfg_b2: RectF,
     pub cfg_reset: RectF,
     pub cfg_done: RectF,
+    pub set_theme: RectF,
+    pub set_custom: RectF,
+    pub set_text_m: RectF,
+    pub set_text_p: RectF,
+    pub set_ui_m: RectF,
+    pub set_ui_p: RectF,
+    pub set_tabs_only: RectF,
+    pub set_reset: RectF,
 }
 
 pub fn filtered_mod_indices(s: &UiState) -> Vec<usize> {
@@ -307,6 +335,9 @@ pub fn panel_height_css(s: &UiState) -> f32 {
         let body_h = if count == 0 { 44.0 } else { count as f32 * 48.0 };
         return h + 36.0 + body_h + 42.0;
     }
+    if s.active_tab == 4 {
+        return h + 216.0;
+    }
     if s.picker_open {
         return h + 30.0 + 26.0 + 10.0 * 23.0 + 12.0;
     }
@@ -333,12 +364,13 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
     let ibtn = 24.0 * sc;
     let close = RectF { x: fw - ibtn - 7.0 * sc, y: (head_h - ibtn) / 2.0, width: ibtn, height: ibtn };
     let kill = RectF { x: close.x - ibtn - 3.0 * sc, y: (head_h - ibtn) / 2.0, width: ibtn, height: ibtn };
-    let tw = fw / 4.0;
+    let tw = fw / 5.0;
     let tabs = [
         RectF { x: 0.0, y: head_h, width: tw, height: tabs_h },
         RectF { x: tw, y: head_h, width: tw, height: tabs_h },
         RectF { x: tw * 2.0, y: head_h, width: tw, height: tabs_h },
         RectF { x: tw * 3.0, y: head_h, width: tw, height: tabs_h },
+        RectF { x: tw * 4.0, y: head_h, width: tw, height: tabs_h },
     ];
     let body_top = head_h + tabs_h;
     let hero = RectF { x: pad, y: body_top + 11.0 * sc, width: fw - pad * 2.0, height: 34.0 * sc };
@@ -409,6 +441,15 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
     let cfg_reset = RectF { x: pad, y: fh - 34.0 * sc, width: cfw, height: 25.0 * sc };
     let cfg_done = RectF { x: pad + cfw + 6.0 * sc, y: fh - 34.0 * sc, width: cfw, height: 25.0 * sc };
 
+    let set_theme = RectF { x: fw - pad - 146.0 * sc, y: body_top + 14.0 * sc, width: 108.0 * sc, height: 22.0 * sc };
+    let set_custom = RectF { x: fw - pad - 34.0 * sc, y: body_top + 14.0 * sc, width: 26.0 * sc, height: 22.0 * sc };
+    let set_text_p = RectF { x: fw - pad - 28.0 * sc, y: body_top + 52.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_text_m = RectF { x: set_text_p.x - 62.0 * sc, y: body_top + 52.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_ui_p = RectF { x: fw - pad - 28.0 * sc, y: body_top + 88.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_ui_m = RectF { x: set_ui_p.x - 62.0 * sc, y: body_top + 88.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_tabs_only = RectF { x: fw - pad - 42.0 * sc, y: body_top + 126.0 * sc, width: 34.0 * sc, height: 18.0 * sc };
+    let set_reset = RectF { x: pad, y: fh - 34.0 * sc, width: fw - pad * 2.0, height: 24.0 * sc };
+
     HitBoxes {
         kill, close, tabs, hero, discord_rpc, check_update, update_channel, website, move_class, reset_stats,
         opp: RectF { x: pad, y: top_y, width: btn_w, height: btn_h },
@@ -425,6 +466,7 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
         pk_auto, pk_gambit, pk_defense, pk_strategy, pk_items,
         mod_filters, mod_add, mod_rows,
         cfg_back, cfg_primary, cfg_minus, cfg_plus, cfg_b1, cfg_b2, cfg_reset, cfg_done,
+        set_theme, set_custom, set_text_m, set_text_p, set_ui_m, set_ui_p, set_tabs_only, set_reset,
     }
 }
 
@@ -906,8 +948,17 @@ pub unsafe fn render_panel(
     surf: &mut Surface, hwnd: HWND, s: &UiState, d_scale: f64, hover: Hit,
     show_ok: bool, moved: bool,
 ) {
-    let pw = (PANEL_W as f64 * d_scale).round() as i32;
-    let ph = (panel_height_css(s) as f64 * d_scale).round() as i32;
+    let ui_scale = d_scale * (s.ui_pct.clamp(80, 130) as f64 / 100.0);
+    let tx_scale = (s.text_pct.clamp(85, 125) as f32 / 100.0);
+    let th_base = crate::theme::get(s.theme_idx);
+    let th = if !s.custom_theme_path.is_empty() {
+        crate::theme::load_custom_overrides(&s.custom_theme_path, th_base)
+    } else {
+        th_base
+    };
+    let pw = (PANEL_W as f64 * ui_scale).round() as i32;
+    let ph = (panel_height_css(s) as f64 * ui_scale).round() as i32;
+    let d_scale = ui_scale;
     if !show_ok || !s.visible || pw <= 0 || ph <= 0 {
         ShowWindow(hwnd, SW_HIDE);
         return;
@@ -945,24 +996,24 @@ pub unsafe fn render_panel(
             let ctrl_h = CTRL_H * sc;
             let pad = 11.0 * sc;
 
-            // 100% solid opaque panel base
-            fill_rr(g, C_BG, 0.5, 0.5, fw - 1.0, fh - 1.0, rad);
+            // 100% solid opaque themed panel base
+            fill_rr(g, th.bg, 0.5, 0.5, fw - 1.0, fh - 1.0, rad);
             GdipSetClipRect(g, 0.0, 0.0, fw, head_h + tabs_h, 0);
-            fill_rr(g, C_HEAD, 0.5, 0.5, fw - 1.0, head_h + tabs_h + rad, rad);
+            fill_rr(g, th.head, 0.5, 0.5, fw - 1.0, head_h + tabs_h + rad, rad);
             GdipResetClip(g);
             GdipSetClipRect(g, 0.0, 0.0, fw, 2.5 * sc, 0);
-            fill_rr(g, if s.enabled { C_GREEN } else { C_SLATE }, 0.5, 0.5, fw - 1.0, 10.0 * sc, rad);
+            fill_rr(g, if s.enabled { th.accent } else { C_SLATE }, 0.5, 0.5, fw - 1.0, 10.0 * sc, rad);
             GdipResetClip(g);
-            line(g, C_BORDER, 1.0, 0.0, head_h, fw, head_h);
-            line(g, C_BORDER, 1.0, 0.0, head_h + tabs_h, fw, head_h + tabs_h);
-            stroke_rr(g, C_BORDER, 1.0, 0.5, 0.5, fw - 1.0, fh - 1.0, rad);
+            line(g, th.border, 1.0, 0.0, head_h, fw, head_h);
+            line(g, th.border, 1.0, 0.0, head_h + tabs_h, fw, head_h + tabs_h);
+            stroke_rr(g, th.border, 1.0, 0.5, 0.5, fw - 1.0, fh - 1.0, rad);
 
             // Header logo + title + turn + eval + Kill & Close icons
             draw_unchess_logo(g, pad, (head_h - 22.0 * sc) / 2.0, 22.0 * sc, s.enabled);
-            text(g, "UnChess", 13.0 * sc, true, C_TEXT_W, pad + 26.0 * sc, 0.0, 62.0 * sc, head_h, 0);
+            text(g, "UnChess", 13.0 * sc * tx_scale, true, th.text_w, pad + 26.0 * sc, 0.0, 62.0 * sc, head_h, 0);
             let turn_lbl = if !s.enabled { "Paused" } else if s.my_turn { "Your turn" } else { "Opp turn" };
-            let turn_col = if !s.enabled { C_TEXT_M } else if s.my_turn { C_GREEN_HI } else { C_ORANGE };
-            text(g, turn_lbl, 10.2 * sc, true, turn_col, pad + 88.0 * sc, 0.0, 56.0 * sc, head_h, 0);
+            let turn_col = if !s.enabled { th.text_m } else if s.my_turn { th.accent_hi } else { C_ORANGE };
+            text(g, turn_lbl, 10.2 * sc * tx_scale, true, turn_col, pad + 88.0 * sc, 0.0, 56.0 * sc, head_h, 0);
 
             let b = compute_hits(s, fw, sc, fh);
             if s.enabled && !s.head_eval.is_empty() {
@@ -976,25 +1027,29 @@ pub unsafe fn render_panel(
             if hover == Hit::Close { fill_rr(g, C_BTN_HOV, b.close.x, b.close.y, b.close.width, b.close.height, 5.0 * sc); }
             draw_icon_close(g, b.close.x + b.close.width / 2.0, b.close.y + b.close.height / 2.0, 4.4 * sc, if hover == Hit::Close { C_TEXT_W } else { C_TEXT_M }, 1.6 * sc);
 
-            // Clean icon-only tab bar (no text next to icons)
-            let tab_defs = [(0u8, Hit::TabHome), (1u8, Hit::TabChess), (2u8, Hit::TabCheats), (3u8, Hit::TabMods)];
+            // Clean icon-only tab bar (5 tabs: Home, Chess, Cheats, Mods, Settings)
+            let tab_defs = [
+                (0u8, Hit::TabHome), (1u8, Hit::TabChess), (2u8, Hit::TabCheats),
+                (3u8, Hit::TabMods), (4u8, Hit::TabSettings),
+            ];
             for (i, (idx, h)) in tab_defs.iter().enumerate() {
                 let rc = b.tabs[i];
                 let active = s.active_tab == *idx;
                 if active {
-                    fill_rr(g, C_ON_G_BG, rc.x + 10.0 * sc, rc.y + 4.0 * sc, rc.width - 20.0 * sc, rc.height - 8.0 * sc, 5.0 * sc);
+                    fill_rr(g, th.on_bg, rc.x + 8.0 * sc, rc.y + 4.0 * sc, rc.width - 16.0 * sc, rc.height - 8.0 * sc, 5.0 * sc);
                 }
-                let col = if active { C_GREEN_HI } else if hover == *h { C_TEXT_P } else { C_TEXT_M };
+                let col = if active { th.accent_hi } else if hover == *h { th.text_p } else { th.text_m };
                 let icx = rc.x + rc.width / 2.0;
                 let icy = rc.y + rc.height / 2.0;
                 match *idx {
-                    0 => draw_icon_home(g, icx, icy, 6.4 * sc, col, 1.5 * sc),
-                    1 => draw_icon_chess(g, icx, icy, 6.6 * sc, col),
-                    2 => draw_icon_bolt(g, icx, icy, 6.6 * sc, col),
-                    _ => draw_icon_mods(g, icx, icy, 6.6 * sc, col, 1.5 * sc),
+                    0 => draw_icon_home(g, icx, icy, 6.2 * sc, col, 1.5 * sc),
+                    1 => draw_icon_chess(g, icx, icy, 6.4 * sc, col),
+                    2 => draw_icon_bolt(g, icx, icy, 6.4 * sc, col),
+                    3 => draw_icon_mods(g, icx, icy, 6.2 * sc, col, 1.5 * sc),
+                    _ => draw_icon_gear(g, icx, icy, 6.2 * sc, col, 1.45 * sc),
                 }
                 if active {
-                    line(g, C_GREEN, 2.0 * sc, rc.x + 14.0 * sc, rc.y + rc.height - 1.5 * sc, rc.x + rc.width - 14.0 * sc, rc.y + rc.height - 1.5 * sc);
+                    line(g, th.accent, 2.0 * sc, rc.x + 12.0 * sc, rc.y + rc.height - 1.5 * sc, rc.x + rc.width - 12.0 * sc, rc.y + rc.height - 1.5 * sc);
                 }
             }
 
@@ -1174,6 +1229,51 @@ pub unsafe fn render_panel(
                     stroke_rr(g, if hover == Hit::ModAdd { C_ON_G_BD } else { C_BORDER }, 1.0, b.mod_add.x, b.mod_add.y, b.mod_add.width, b.mod_add.height, 7.0 * sc);
                     draw_icon_plus(g, b.mod_add.x + b.mod_add.width / 2.0, b.mod_add.y + b.mod_add.height / 2.0, 5.5 * sc, C_GREEN_HI, 1.8 * sc);
                 }
+            } else if s.active_tab == 4 {
+                // Settings tab: Themes (+ custom loader), Text Size, Interface Size, Supported Tabs Only, Reset
+                fill_rr(g, th.card, pad, body_top + 9.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, pad, body_top + 9.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                text(g, "Theme", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 9.0 * sc, 80.0 * sc, 32.0 * sc, 0);
+                fill_rr(g, if hover == Hit::SetThemeCycle { th.btn_hov } else { th.btn }, b.set_theme.x, b.set_theme.y, b.set_theme.width, b.set_theme.height, 4.0 * sc);
+                stroke_rr(g, th.border, 1.0, b.set_theme.x, b.set_theme.y, b.set_theme.width, b.set_theme.height, 4.0 * sc);
+                let th_lbl = if !s.custom_theme_path.is_empty() { "Custom" } else { th.name };
+                text(g, th_lbl, 9.2 * sc * tx_scale, true, th.accent_hi, b.set_theme.x, b.set_theme.y, b.set_theme.width, b.set_theme.height, 1);
+                fill_rr(g, if hover == Hit::SetThemeCustom { th.on_bg } else { th.btn }, b.set_custom.x, b.set_custom.y, b.set_custom.width, b.set_custom.height, 4.0 * sc);
+                stroke_rr(g, th.border, 1.0, b.set_custom.x, b.set_custom.y, b.set_custom.width, b.set_custom.height, 4.0 * sc);
+                draw_icon_plus(g, b.set_custom.x + b.set_custom.width / 2.0, b.set_custom.y + b.set_custom.height / 2.0, 4.6 * sc, th.accent_hi, 1.5 * sc);
+
+                // Text Size stepper
+                fill_rr(g, th.card, pad, body_top + 46.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, pad, body_top + 46.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                text(g, "Text Size", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 46.0 * sc, 120.0 * sc, 32.0 * sc, 0);
+                fill_rr(g, if hover == Hit::SetTextMinus { th.btn_hov } else { th.btn }, b.set_text_m.x, b.set_text_m.y, b.set_text_m.width, b.set_text_m.height, 4.0 * sc);
+                text(g, "\u{2212}", 10.5 * sc, true, th.text_p, b.set_text_m.x, b.set_text_m.y, b.set_text_m.width, b.set_text_m.height, 1);
+                text(g, &format!("{}%", s.text_pct), 9.4 * sc, true, th.accent_hi, b.set_text_m.x + 20.0 * sc, b.set_text_m.y, 42.0 * sc, b.set_text_m.height, 1);
+                fill_rr(g, if hover == Hit::SetTextPlus { th.btn_hov } else { th.btn }, b.set_text_p.x, b.set_text_p.y, b.set_text_p.width, b.set_text_p.height, 4.0 * sc);
+                text(g, "+", 10.5 * sc, true, th.text_p, b.set_text_p.x, b.set_text_p.y, b.set_text_p.width, b.set_text_p.height, 1);
+
+                // Interface Size stepper
+                fill_rr(g, th.card, pad, body_top + 82.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, pad, body_top + 82.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                text(g, "UI Size", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 82.0 * sc, 120.0 * sc, 32.0 * sc, 0);
+                fill_rr(g, if hover == Hit::SetUiMinus { th.btn_hov } else { th.btn }, b.set_ui_m.x, b.set_ui_m.y, b.set_ui_m.width, b.set_ui_m.height, 4.0 * sc);
+                text(g, "\u{2212}", 10.5 * sc, true, th.text_p, b.set_ui_m.x, b.set_ui_m.y, b.set_ui_m.width, b.set_ui_m.height, 1);
+                text(g, &format!("{}%", s.ui_pct), 9.4 * sc, true, th.accent_hi, b.set_ui_m.x + 20.0 * sc, b.set_ui_m.y, 42.0 * sc, b.set_ui_m.height, 1);
+                fill_rr(g, if hover == Hit::SetUiPlus { th.btn_hov } else { th.btn }, b.set_ui_p.x, b.set_ui_p.y, b.set_ui_p.width, b.set_ui_p.height, 4.0 * sc);
+                text(g, "+", 10.5 * sc, true, th.text_p, b.set_ui_p.x, b.set_ui_p.y, b.set_ui_p.width, b.set_ui_p.height, 1);
+
+                // Supported Tabs Only toggle
+                fill_rr(g, th.card, pad, body_top + 118.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, pad, body_top + 118.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                text(g, "Chess Tabs Only", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 118.0 * sc, 180.0 * sc, 32.0 * sc, 0);
+                fill_rr(g, if s.supported_tabs_only { th.accent } else { th.track }, b.set_tabs_only.x, b.set_tabs_only.y, b.set_tabs_only.width, b.set_tabs_only.height, 9.0 * sc);
+                let st_kx = if s.supported_tabs_only { b.set_tabs_only.x + b.set_tabs_only.width - 15.0 * sc } else { b.set_tabs_only.x + 3.0 * sc };
+                fill_circle(g, C_TEXT_W, st_kx, b.set_tabs_only.y + 3.0 * sc, 12.0 * sc, 12.0 * sc);
+
+                // Reset Settings
+                fill_rr(g, if hover == Hit::SetReset { th.btn_hov } else { th.btn }, b.set_reset.x, b.set_reset.y, b.set_reset.width, b.set_reset.height, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, b.set_reset.x, b.set_reset.y, b.set_reset.width, b.set_reset.height, 5.0 * sc);
+                text(g, "Reset Settings", 9.8 * sc * tx_scale, true, th.text_s, b.set_reset.x, b.set_reset.y, b.set_reset.width, b.set_reset.height, 1);
             } else if s.picker_open {
                 for (cat, lbl, rc, h) in [
                     (Category::Gambit, "Gambit (20)", b.pk_gambit, Hit::PkGambit),

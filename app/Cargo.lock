@@ -4,4 +4,4 @@ version = 4
 
 [[package]]
 name = "unchess"
-version = "2.2.8"
+version = "2.2.9"
