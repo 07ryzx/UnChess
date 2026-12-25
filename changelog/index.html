@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UnChess — Changelog</title>
-  <link rel="icon" type="image/svg+xml" href="/UnChess/assets/unchess.svg" />
+  <link rel="icon" type="image/svg+xml" href="/assets/unchess.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet" />
@@ -29,14 +29,14 @@
   <div class="min-h-screen flex flex-col bg-black/45">
     <header class="border-b border-chessBorder bg-chessDark/95 backdrop-blur-sm sticky top-0 z-30">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-8">
-        <a href="/UnChess/" class="flex items-center gap-2.5">
-          <img src="/UnChess/assets/unchess.svg" alt="UnChess" class="h-9 w-9 rounded-lg" />
+        <a href="/" class="flex items-center gap-2.5">
+          <img src="/assets/unchess.svg" alt="UnChess" class="h-9 w-9 rounded-lg" />
           <span class="font-display text-xl font-extrabold tracking-tight">Un<span class="text-chessBtn">Chess</span></span>
         </a>
         <div class="flex items-center gap-2">
-          <a href="/UnChess/docs" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Docs</a>
-          <a href="/UnChess/changelog" class="rounded-lg border border-chessBtn bg-chessBtn/15 px-3 py-2 text-xs sm:text-sm font-semibold text-chessBtnHover">Changelog</a>
-          <a href="/UnChess/community" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Community</a>
+          <a href="/docs" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Docs</a>
+          <a href="/changelog" class="rounded-lg border border-chessBtn bg-chessBtn/15 px-3 py-2 text-xs sm:text-sm font-semibold text-chessBtnHover">Changelog</a>
+          <a href="/community" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Community</a>
           <a href="https://github.com/7r1ft/UnChess" target="_blank" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]"><i class="fa-brands fa-github"></i></a>
         </div>
       </div>
@@ -47,7 +47,7 @@
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-chessBorder pb-5">
           <div>
             <h1 class="font-display text-3xl font-extrabold">Changelog</h1>
-            <p class="mt-1 text-sm text-neutral-400">Live release notes from <code class="text-chessBtnHover">7r1ft/UnChess</code>.</p>
+            <p id="src-note" class="mt-1 text-sm text-neutral-400">Release notes from <code class="text-chessBtnHover">7r1ft/UnChess</code>.</p>
           </div>
           <div class="flex gap-2">
             <button data-ch="all" class="tab-btn active rounded-lg border border-chessBorder bg-chessCard px-4 py-2 text-xs font-bold">All</button>
@@ -56,7 +56,7 @@
           </div>
         </div>
         <div id="list" class="mt-6 space-y-4">
-          <div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Loading releases from GitHub…</div>
+          <div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Loading releases…</div>
         </div>
       </div>
     </main>
@@ -70,10 +70,12 @@
   </div>
 
   <script>
+    const CACHE_KEY = 'unchess_releases_v1';
     let all = [];
     let filter = 'all';
     const listEl = document.getElementById('list');
-    function esc(s) { return (s||'').replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c])); }
+    const srcNote = document.getElementById('src-note');
+    function esc(s) { return (s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
     function render() {
       const items = all.filter(r => filter === 'all' ? true : filter === 'nightly' ? r.prerelease : !r.prerelease);
       if (!items.length) {
@@ -108,12 +110,54 @@
         render();
       });
     });
-    fetch('https://api.github.com/repos/7r1ft/UnChess/releases?per_page=20')
-      .then(r => r.json())
-      .then(data => { if (Array.isArray(data)) { all = data; render(); } else throw new Error(); })
-      .catch(() => {
-        listEl.innerHTML = '<div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Could not load live GitHub releases. <a class="text-chessBtnHover underline" href="https://github.com/7r1ft/UnChess/releases" target="_blank">Open GitHub Releases</a>.</div>';
-      });
+
+    async function fetchWithTimeout(url, ms) {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), ms);
+      try {
+        const r = await fetch(url, { signal: ctrl.signal, headers: { Accept: 'application/vnd.github+json' } });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return await r.json();
+      } finally {
+        clearTimeout(t);
+      }
+    }
+
+    async function load() {
+      // 1. Instant cached render (if fresh within 5 min)
+      try {
+        const c = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
+        if (c && Array.isArray(c.data) && Date.now() - c.ts < 300000) {
+          all = c.data;
+          srcNote.textContent = 'Live GitHub Releases (cached).';
+          render();
+          return;
+        }
+      } catch (_) {}
+      // 2. Live GitHub API with 6s timeout
+      try {
+        const data = await fetchWithTimeout('https://api.github.com/repos/7r1ft/UnChess/releases?per_page=20', 6000);
+        if (Array.isArray(data) && data.length) {
+          all = data;
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+          srcNote.textContent = 'Live release notes from 7r1ft/UnChess.';
+          render();
+          return;
+        }
+      } catch (_) {}
+      // 3. Instant local snapshot fallback (never stuck loading!)
+      try {
+        const snap = await fetchWithTimeout('/assets/releases.json', 4000);
+        if (Array.isArray(snap) && snap.length) {
+          all = snap;
+          srcNote.textContent = 'Showing bundled release snapshot (GitHub API rate-limited or unreachable).';
+          render();
+          return;
+        }
+      } catch (_) {}
+      listEl.innerHTML = '<div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Could not load releases. <a class="text-chessBtnHover underline" href="https://github.com/7r1ft/UnChess/releases" target="_blank">Open GitHub Releases</a>.</div>';
+    }
+    load();
   </script>
 </body>
 </html>

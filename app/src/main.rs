@@ -567,7 +567,7 @@ fn engine_loop() {
     let mut notify_until: u64 = 0;
 
     loop {
-        std::thread::park_timeout(Duration::from_millis(200));
+        std::thread::park_timeout(Duration::from_millis(60));
         let now = unsafe { GetTickCount64() };
         let last_dom = LAST_DOM_MS.load(Ordering::Relaxed);
         if !TAB_VISIBLE.load(Ordering::Relaxed) || last_dom == 0 || now.saturating_sub(last_dom) > TAB_STALE_MS {
@@ -644,7 +644,7 @@ fn engine_loop() {
                         (best.win - p.win).max(0.0)
                     } else {
                         // Exact same depth (8) & generous budget as prev_class to avoid horizon mismatch
-                        let opp = chess::search_multipv(&pos, 8, 850, 1);
+                        let opp = chess::search_multipv(&pos, 7, 450, 1);
                         let after = opp.first().map(|l| 100.0 - l.win).unwrap_or(best.win);
                         (best.win - after).max(0.0)
                     };
@@ -695,7 +695,7 @@ fn engine_loop() {
         let active_turn = enabled && (my_turn || show_opp);
         let eff_d = match human_elo { 100 => 2, 300 => 3, 500 => 4, 800 | 1000 => 5, _ => depth };
         // Generous budget so iterative deepening finishes full depth deterministically (no arrow flip after blunder)
-        let eff_ms = match human_elo { 100 | 300 => 220, 500 | 800 => 380, _ => 900 };
+        let eff_ms = match human_elo { 100 | 300 => 120, 500 | 800 => 200, _ => 450 };
         let search_key = pos.hash() ^ ((eff_d as u64) << 48) ^ ((bcat as u64) << 40) ^ ((bidx as u64) << 32);
 
         let mut lines = if active_turn || mc_en {
@@ -712,7 +712,7 @@ fn engine_loop() {
                     std::thread::sleep(Duration::from_millis(delay));
                 }
                 prev_class = if mc_en {
-                    if eff_d >= 8 { found.clone() } else { chess::search_multipv(&pos, 8, 850, 3) }
+                    if eff_d >= 7 { found.clone() } else { chess::search_multipv(&pos, 7, 450, 3) }
                 } else {
                     Vec::new()
                 };
@@ -887,7 +887,9 @@ fn hit_test(hwnd: HWND, x: i32, y: i32) -> Hit {
         if ui::in_rect(&b.move_class, fx, fy) { return Hit::MoveClassToggle; }
         if ui::in_rect(&b.reset_stats, fx, fy) { return Hit::ResetStats; }
     } else if s_snap.active_tab == 4 {
-        if ui::in_rect(&b.set_theme, fx, fy) { return Hit::SetThemeCycle; }
+        for i in 0..6 {
+            if ui::in_rect(&b.set_themes[i], fx, fy) { return Hit::SetTheme(i); }
+        }
         if ui::in_rect(&b.set_custom, fx, fy) { return Hit::SetThemeCustom; }
         if ui::in_rect(&b.set_text_m, fx, fy) { return Hit::SetTextMinus; }
         if ui::in_rect(&b.set_text_p, fx, fy) { return Hit::SetTextPlus; }
@@ -1071,6 +1073,10 @@ unsafe extern "system" fn panel_proc(hwnd: HWND, msg: UINT, wp: WPARAM, lp: LPAR
                     Hit::SetThemeCycle => {
                         st.state.custom_theme_path.clear();
                         st.state.theme_idx = (st.state.theme_idx + 1) % theme::THEMES.len();
+                    }
+                    Hit::SetTheme(i) => {
+                        st.state.custom_theme_path.clear();
+                        st.state.theme_idx = i % theme::THEMES.len();
                     }
                     Hit::SetTextMinus => st.state.text_pct = (st.state.text_pct - 5).clamp(85, 125),
                     Hit::SetTextPlus => st.state.text_pct = (st.state.text_pct + 5).clamp(85, 125),

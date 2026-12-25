@@ -19,6 +19,8 @@
   let lastPing = 0;
   let lastHref = location.href;
   let skipStreak = 0;
+  let lastDuoGrid = null;
+  let lastDuoTurn = null;
   let wasSyncingGame = false;
   let lastModCss = "";
   let observedEl = null;
@@ -292,8 +294,8 @@
     if (rect.width < 260 || rect.height < 260) {
       return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: 0 } };
     }
-    // Hold previous settled position briefly during piece animations or dragging (max 2 polls)
-    if (skipStreak < 2 && board.querySelector("piece.dragging, piece.anim")) {
+    // Hold previous settled position briefly during piece animations or dragging (max 1 poll for speed)
+    if (skipStreak < 1 && board.querySelector("piece.dragging, piece.anim")) {
       return { skip: true };
     }
     const wrap = board.closest(".cg-wrap");
@@ -319,7 +321,7 @@
       // Verify piece is snapped to a square center (rejects brief mid-transition transforms)
       const offX = Math.abs(((cx - cell / 2) / cell) - Math.round((cx - cell / 2) / cell));
       const offY = Math.abs(((cy - cell / 2) / cell) - Math.round((cy - cell / 2) / cell));
-      if (skipStreak < 2 && (offX > 0.18 || offY > 0.18)) {
+      if (skipStreak < 1 && (offX > 0.18 || offY > 0.18)) {
         return { skip: true };
       }
       const col = Math.round((cx - cell / 2) / cell);
@@ -357,8 +359,8 @@
       lmTurn = occ[0].p === occ[0].p.toUpperCase() ? "b" : "w";
       lastMove = sqAlg(emp[0].f, emp[0].r) + sqAlg(occ[0].f, occ[0].r);
     }
-    // Wait up to 2 polls if clock and last-move square disagree, then trust clock
-    if (skipStreak < 2 && clockTurn && lmTurn && clockTurn !== lmTurn) {
+    // Wait at most 1 poll if clock and last-move square disagree, then trust clock
+    if (skipStreak < 1 && clockTurn && lmTurn && clockTurn !== lmTurn) {
       return { skip: true };
     }
     let turn = clockTurn || lmTurn;
@@ -438,8 +440,35 @@
     }
     const { placement, count } = gridToFen(grid);
     if (count < 2) return { diag: { kind: "dom_diag", site: SITE, hasBoard: true, piecesCount: count } };
+
+    // Infer Duolingo turn & lastMove by diffing against the previous board state
+    let turn = lastDuoTurn || myColor;
+    let lastMove = null;
+    if (lastDuoGrid && lastDuoGrid.length === 64) {
+      const fromSq = [];
+      const toSq = [];
+      for (let idx = 0; idx < 64; idx++) {
+        if (lastDuoGrid[idx] !== grid[idx]) {
+          if (lastDuoGrid[idx] && !grid[idx]) fromSq.push(idx);
+          else if (grid[idx]) toSq.push(idx);
+        }
+      }
+      if (toSq.length >= 1) {
+        const dest = toSq[0];
+        const movedPc = grid[dest];
+        if (movedPc) {
+          turn = movedPc === movedPc.toUpperCase() ? "b" : "w";
+          lastDuoTurn = turn;
+        }
+        if (fromSq.length >= 1) {
+          const src = fromSq[0];
+          lastMove = sqAlg((src % 8) + 1, Math.floor(src / 8) + 1) + sqAlg((dest % 8) + 1, Math.floor(dest / 8) + 1);
+        }
+      }
+    }
+    lastDuoGrid = grid.slice();
     return {
-      sync: { kind: "dom_sync", site: SITE, fen: `${placement} ${myColor} - - 0 1`, myColor, lastMove: null, coachBlocked: false, ...toScreenBox(rect) },
+      sync: { kind: "dom_sync", site: SITE, fen: `${placement} ${turn} - - 0 1`, myColor, lastMove, coachBlocked: false, ...toScreenBox(rect) },
     };
   }
 
@@ -458,7 +487,7 @@
       return;
     }
     const pingNow = Date.now();
-    if (pingNow - lastPing > 750) {
+    if (pingNow - lastPing > 500) {
       lastPing = pingNow;
       push({ kind: "tab_ping", site: SITE });
     }
@@ -551,7 +580,7 @@
     syncNow();
     pollMods();
   });
-  setInterval(syncNow, 380);
+  setInterval(syncNow, 220);
   setInterval(pollMods, 2500);
   syncNow();
   pollMods();

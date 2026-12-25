@@ -253,6 +253,7 @@ pub enum Hit {
     CfgDone,
     // Settings tab controls
     SetThemeCycle,
+    SetTheme(usize),
     SetThemeCustom,
     SetTextMinus,
     SetTextPlus,
@@ -301,6 +302,7 @@ pub struct HitBoxes {
     pub cfg_reset: RectF,
     pub cfg_done: RectF,
     pub set_theme: RectF,
+    pub set_themes: [RectF; 6],
     pub set_custom: RectF,
     pub set_text_m: RectF,
     pub set_text_p: RectF,
@@ -336,7 +338,7 @@ pub fn panel_height_css(s: &UiState) -> f32 {
         return h + 36.0 + body_h + 42.0;
     }
     if s.active_tab == 4 {
-        return h + 216.0;
+        return h + 264.0;
     }
     if s.picker_open {
         return h + 30.0 + 26.0 + 10.0 * 23.0 + 12.0;
@@ -441,13 +443,26 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
     let cfg_reset = RectF { x: pad, y: fh - 34.0 * sc, width: cfw, height: 25.0 * sc };
     let cfg_done = RectF { x: pad + cfw + 6.0 * sc, y: fh - 34.0 * sc, width: cfw, height: 25.0 * sc };
 
-    let set_theme = RectF { x: fw - pad - 146.0 * sc, y: body_top + 14.0 * sc, width: 108.0 * sc, height: 22.0 * sc };
-    let set_custom = RectF { x: fw - pad - 34.0 * sc, y: body_top + 14.0 * sc, width: 26.0 * sc, height: 22.0 * sc };
-    let set_text_p = RectF { x: fw - pad - 28.0 * sc, y: body_top + 52.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
-    let set_text_m = RectF { x: set_text_p.x - 62.0 * sc, y: body_top + 52.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
-    let set_ui_p = RectF { x: fw - pad - 28.0 * sc, y: body_top + 88.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
-    let set_ui_m = RectF { x: set_ui_p.x - 62.0 * sc, y: body_top + 88.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
-    let set_tabs_only = RectF { x: fw - pad - 42.0 * sc, y: body_top + 126.0 * sc, width: 34.0 * sc, height: 18.0 * sc };
+    let set_theme = RectF { x: 0.0, y: 0.0, width: 0.0, height: 0.0 };
+    let set_custom = RectF { x: fw - pad - 24.0 * sc, y: body_top + 7.0 * sc, width: 22.0 * sc, height: 20.0 * sc };
+    let mut set_themes = [RectF { x: 0.0, y: 0.0, width: 0.0, height: 0.0 }; 6];
+    let sw_gap = 4.0 * sc;
+    let sw_w = (fw - pad * 2.0 - sw_gap * 2.0) / 3.0;
+    for i in 0..6 {
+        let col = (i % 3) as f32;
+        let row = (i / 3) as f32;
+        set_themes[i] = RectF {
+            x: pad + col * (sw_w + sw_gap),
+            y: body_top + 31.0 * sc + row * 26.0 * sc,
+            width: sw_w,
+            height: 22.0 * sc,
+        };
+    }
+    let set_text_p = RectF { x: fw - pad - 28.0 * sc, y: body_top + 96.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_text_m = RectF { x: set_text_p.x - 62.0 * sc, y: body_top + 96.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_ui_p = RectF { x: fw - pad - 28.0 * sc, y: body_top + 132.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_ui_m = RectF { x: set_ui_p.x - 62.0 * sc, y: body_top + 132.0 * sc, width: 20.0 * sc, height: 20.0 * sc };
+    let set_tabs_only = RectF { x: fw - pad - 42.0 * sc, y: body_top + 170.0 * sc, width: 34.0 * sc, height: 18.0 * sc };
     let set_reset = RectF { x: pad, y: fh - 34.0 * sc, width: fw - pad * 2.0, height: 24.0 * sc };
 
     HitBoxes {
@@ -466,7 +481,7 @@ pub fn compute_hits(s: &UiState, fw: f32, sc: f32, fh: f32) -> HitBoxes {
         pk_auto, pk_gambit, pk_defense, pk_strategy, pk_items,
         mod_filters, mod_add, mod_rows,
         cfg_back, cfg_primary, cfg_minus, cfg_plus, cfg_b1, cfg_b2, cfg_reset, cfg_done,
-        set_theme, set_custom, set_text_m, set_text_p, set_ui_m, set_ui_p, set_tabs_only, set_reset,
+        set_theme, set_themes, set_custom, set_text_m, set_text_p, set_ui_m, set_ui_p, set_tabs_only, set_reset,
     }
 }
 
@@ -949,7 +964,7 @@ pub unsafe fn render_panel(
     show_ok: bool, moved: bool,
 ) {
     let ui_scale = d_scale * (s.ui_pct.clamp(80, 130) as f64 / 100.0);
-    let tx_scale = (s.text_pct.clamp(85, 125) as f32 / 100.0);
+    let tx_scale = s.text_pct.clamp(85, 125) as f32 / 100.0;
     let th_base = crate::theme::get(s.theme_idx);
     let th = if !s.custom_theme_path.is_empty() {
         crate::theme::load_custom_overrides(&s.custom_theme_path, th_base)
@@ -1230,22 +1245,29 @@ pub unsafe fn render_panel(
                     draw_icon_plus(g, b.mod_add.x + b.mod_add.width / 2.0, b.mod_add.y + b.mod_add.height / 2.0, 5.5 * sc, C_GREEN_HI, 1.8 * sc);
                 }
             } else if s.active_tab == 4 {
-                // Settings tab: Themes (+ custom loader), Text Size, Interface Size, Supported Tabs Only, Reset
-                fill_rr(g, th.card, pad, body_top + 9.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                stroke_rr(g, th.border, 1.0, pad, body_top + 9.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                text(g, "Theme", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 9.0 * sc, 80.0 * sc, 32.0 * sc, 0);
-                fill_rr(g, if hover == Hit::SetThemeCycle { th.btn_hov } else { th.btn }, b.set_theme.x, b.set_theme.y, b.set_theme.width, b.set_theme.height, 4.0 * sc);
-                stroke_rr(g, th.border, 1.0, b.set_theme.x, b.set_theme.y, b.set_theme.width, b.set_theme.height, 4.0 * sc);
-                let th_lbl = if !s.custom_theme_path.is_empty() { "Custom" } else { th.name };
-                text(g, th_lbl, 9.2 * sc * tx_scale, true, th.accent_hi, b.set_theme.x, b.set_theme.y, b.set_theme.width, b.set_theme.height, 1);
+                // Settings tab: 2x3 visual theme swatch picker (+ custom loader), Text Size, UI Size, Tabs Only, Reset
+                text(g, "Themes", 9.6 * sc * tx_scale, true, th.text_m, pad + 2.0 * sc, body_top + 7.0 * sc, 120.0 * sc, 20.0 * sc, 0);
                 fill_rr(g, if hover == Hit::SetThemeCustom { th.on_bg } else { th.btn }, b.set_custom.x, b.set_custom.y, b.set_custom.width, b.set_custom.height, 4.0 * sc);
                 stroke_rr(g, th.border, 1.0, b.set_custom.x, b.set_custom.y, b.set_custom.width, b.set_custom.height, 4.0 * sc);
-                draw_icon_plus(g, b.set_custom.x + b.set_custom.width / 2.0, b.set_custom.y + b.set_custom.height / 2.0, 4.6 * sc, th.accent_hi, 1.5 * sc);
+                draw_icon_plus(g, b.set_custom.x + b.set_custom.width / 2.0, b.set_custom.y + b.set_custom.height / 2.0, 4.2 * sc, th.accent_hi, 1.45 * sc);
+
+                let short_names = ["Chess", "Lichess", "Duolingo", "Solar Dk", "Solar Lt", "Catpuc."];
+                for i in 0..6 {
+                    let rc = b.set_themes[i];
+                    let tp = crate::theme::THEMES[i];
+                    let active = s.custom_theme_path.is_empty() && s.theme_idx == i;
+                    fill_rr(g, if active { th.on_bg } else if hover == Hit::SetTheme(i) { th.btn_hov } else { th.card }, rc.x, rc.y, rc.width, rc.height, 4.0 * sc);
+                    stroke_rr(g, if active { tp.accent } else { th.border }, if active { 1.4 } else { 1.0 }, rc.x, rc.y, rc.width, rc.height, 4.0 * sc);
+                    // Color swatch dot (bg + accent)
+                    fill_circle(g, tp.bg, rc.x + 5.0 * sc, rc.y + 5.5 * sc, 11.0 * sc, 11.0 * sc);
+                    fill_circle(g, tp.accent, rc.x + 7.5 * sc, rc.y + 8.0 * sc, 6.0 * sc, 6.0 * sc);
+                    text(g, short_names[i], 8.6 * sc * tx_scale, active, if active { th.text_w } else { th.text_p }, rc.x + 19.0 * sc, rc.y, rc.width - 21.0 * sc, rc.height, 0);
+                }
 
                 // Text Size stepper
-                fill_rr(g, th.card, pad, body_top + 46.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                stroke_rr(g, th.border, 1.0, pad, body_top + 46.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                text(g, "Text Size", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 46.0 * sc, 120.0 * sc, 32.0 * sc, 0);
+                fill_rr(g, th.card, pad, body_top + 90.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, pad, body_top + 90.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                text(g, "Text Size", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 90.0 * sc, 120.0 * sc, 32.0 * sc, 0);
                 fill_rr(g, if hover == Hit::SetTextMinus { th.btn_hov } else { th.btn }, b.set_text_m.x, b.set_text_m.y, b.set_text_m.width, b.set_text_m.height, 4.0 * sc);
                 text(g, "\u{2212}", 10.5 * sc, true, th.text_p, b.set_text_m.x, b.set_text_m.y, b.set_text_m.width, b.set_text_m.height, 1);
                 text(g, &format!("{}%", s.text_pct), 9.4 * sc, true, th.accent_hi, b.set_text_m.x + 20.0 * sc, b.set_text_m.y, 42.0 * sc, b.set_text_m.height, 1);
@@ -1253,9 +1275,9 @@ pub unsafe fn render_panel(
                 text(g, "+", 10.5 * sc, true, th.text_p, b.set_text_p.x, b.set_text_p.y, b.set_text_p.width, b.set_text_p.height, 1);
 
                 // Interface Size stepper
-                fill_rr(g, th.card, pad, body_top + 82.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                stroke_rr(g, th.border, 1.0, pad, body_top + 82.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                text(g, "UI Size", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 82.0 * sc, 120.0 * sc, 32.0 * sc, 0);
+                fill_rr(g, th.card, pad, body_top + 126.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, pad, body_top + 126.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                text(g, "UI Size", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 126.0 * sc, 120.0 * sc, 32.0 * sc, 0);
                 fill_rr(g, if hover == Hit::SetUiMinus { th.btn_hov } else { th.btn }, b.set_ui_m.x, b.set_ui_m.y, b.set_ui_m.width, b.set_ui_m.height, 4.0 * sc);
                 text(g, "\u{2212}", 10.5 * sc, true, th.text_p, b.set_ui_m.x, b.set_ui_m.y, b.set_ui_m.width, b.set_ui_m.height, 1);
                 text(g, &format!("{}%", s.ui_pct), 9.4 * sc, true, th.accent_hi, b.set_ui_m.x + 20.0 * sc, b.set_ui_m.y, 42.0 * sc, b.set_ui_m.height, 1);
@@ -1263,9 +1285,9 @@ pub unsafe fn render_panel(
                 text(g, "+", 10.5 * sc, true, th.text_p, b.set_ui_p.x, b.set_ui_p.y, b.set_ui_p.width, b.set_ui_p.height, 1);
 
                 // Supported Tabs Only toggle
-                fill_rr(g, th.card, pad, body_top + 118.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                stroke_rr(g, th.border, 1.0, pad, body_top + 118.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
-                text(g, "Chess Tabs Only", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 118.0 * sc, 180.0 * sc, 32.0 * sc, 0);
+                fill_rr(g, th.card, pad, body_top + 162.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                stroke_rr(g, th.border, 1.0, pad, body_top + 162.0 * sc, fw - pad * 2.0, 32.0 * sc, 5.0 * sc);
+                text(g, "Chess Tabs Only", 9.8 * sc * tx_scale, true, th.text_s, pad + 9.0 * sc, body_top + 162.0 * sc, 180.0 * sc, 32.0 * sc, 0);
                 fill_rr(g, if s.supported_tabs_only { th.accent } else { th.track }, b.set_tabs_only.x, b.set_tabs_only.y, b.set_tabs_only.width, b.set_tabs_only.height, 9.0 * sc);
                 let st_kx = if s.supported_tabs_only { b.set_tabs_only.x + b.set_tabs_only.width - 15.0 * sc } else { b.set_tabs_only.x + 3.0 * sc };
                 fill_circle(g, C_TEXT_W, st_kx, b.set_tabs_only.y + 3.0 * sc, 12.0 * sc, 12.0 * sc);
