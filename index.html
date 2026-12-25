@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UnChess — Releases v2.2.9</title>
+  <title id="page-title">UnChess — Latest Release</title>
   <link rel="icon" type="image/svg+xml" href="/UnChess/assets/unchess.svg" />
   <link rel="alternate icon" type="image/png" href="/UnChess/assets/unchess.png" />
   <!-- Google Fonts: Montserrat for Chess.com-style bold headings & Inter for clean UI -->
@@ -176,13 +176,11 @@
           <!-- Primary CTA Buttons -->
           <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
             <a
-              href="https://github.com/7r1ft/UnChess/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
+              href="/UnChess/download"
               class="btn-chess-primary w-full sm:w-auto inline-flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-base sm:text-lg font-display font-extrabold text-white"
             >
               <i class="fa-solid fa-download text-lg"></i>
-              <span data-i18n="installBtn">Install v2.2.8</span>
+              <span data-i18n="installBtn">Download Latest</span>
             </a>
 
             <a
@@ -357,6 +355,48 @@
       picker?.addEventListener('change', (e) => {
         applyLanguage(e.target.value);
       });
+
+      // Auto-fetch latest release version & changelog summary (never hardcoded)
+      function applyVersion(ver) {
+        if (!ver) return;
+        document.title = `UnChess — ${ver}`;
+        Object.keys(translations).forEach((k) => {
+          const d = translations[k];
+          for (const fk of Object.keys(d)) {
+            d[fk] = d[fk].replace(/v?2\.2\.8/g, (m) => m.startsWith('v') ? ver : ver.replace(/^v/, ''));
+          }
+        });
+        applyLanguage(picker?.value || 'en');
+      }
+      (async function fetchLatestVersion() {
+        try {
+          const c = JSON.parse(sessionStorage.getItem('unchess_latest_ver') || 'null');
+          if (c && c.ver && Date.now() - c.ts < 300000) { applyVersion(c.ver); return; }
+        } catch (_) {}
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 5000);
+          const r = await fetch('https://api.github.com/repos/7r1ft/UnChess/releases/latest', { signal: ctrl.signal });
+          clearTimeout(t);
+          if (r.ok) {
+            const rel = await r.json();
+            const ver = rel.tag_name || rel.name;
+            if (ver) {
+              sessionStorage.setItem('unchess_latest_ver', JSON.stringify({ ts: Date.now(), ver }));
+              applyVersion(ver);
+              return;
+            }
+          }
+        } catch (_) {}
+        try {
+          const r = await fetch('/UnChess/assets/releases.json');
+          if (r.ok) {
+            const arr = await r.json();
+            const st = arr.find(x => !x.prerelease) || arr[0];
+            if (st?.tag_name) applyVersion(st.tag_name);
+          }
+        } catch (_) {}
+      })();
     })();
   </script>
 </body>

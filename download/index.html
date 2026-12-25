@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UnChess — Download</title>
+  <link rel="icon" type="image/svg+xml" href="/UnChess/assets/unchess.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Montserrat:wght@700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'], display: ['Montserrat', 'Inter', 'sans-serif'] },
+          colors: { chessGreen: '#769656', chessCream: '#eeeed2', chessBtn: '#81b64c', chessBtnHover: '#a3d160', chessBtnShadow: '#457527', chessDark: '#262421', chessCard: '#21201d', chessBorder: '#3d3a36' },
+        },
+      },
+    };
+  </script>
+  <style>
+    .chess-bg { background-color:#eeeed2; background-image:linear-gradient(45deg,#769656 25%,transparent 25%),linear-gradient(-45deg,#769656 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#769656 75%),linear-gradient(-45deg,transparent 75%,#769656 75%); background-size:160px 160px; background-position:0 0,0 80px,80px -80px,-80px 0; }
+    .btn-chess-primary { background-color:#81b64c; box-shadow:0 4px 0 0 #457527; transition:all 0.12s ease; }
+    .btn-chess-primary:hover { background-color:#a3d160; }
+    .btn-chess-primary:active { transform:translateY(2px); box-shadow:0 2px 0 0 #457527; }
+    .btn-chess-amber { background-color:#d98a2b; box-shadow:0 4px 0 0 #915914; transition:all 0.12s ease; }
+    .btn-chess-amber:hover { background-color:#efa243; }
+    .btn-chess-amber:active { transform:translateY(2px); box-shadow:0 2px 0 0 #915914; }
+    .btn-chess-secondary { background-color:#3d3a36; box-shadow:0 4px 0 0 #1f1e1c; transition:all 0.12s ease; }
+    .btn-chess-secondary:hover { background-color:#4f4b46; }
+  </style>
+</head>
+<body class="min-h-screen chess-bg text-white antialiased flex flex-col">
+  <div class="min-h-screen flex flex-col bg-black/45">
+    <header class="border-b border-chessBorder bg-chessDark/95 backdrop-blur-sm sticky top-0 z-30">
+      <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-8">
+        <a href="/UnChess/" class="flex items-center gap-2.5">
+          <img src="/UnChess/assets/unchess.svg" alt="UnChess" class="h-9 w-9 rounded-lg" />
+          <span class="font-display text-xl font-extrabold tracking-tight">Un<span class="text-chessBtn">Chess</span></span>
+        </a>
+        <div class="flex items-center gap-2">
+          <a href="/UnChess/docs" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Docs</a>
+          <a href="/UnChess/changelog" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Changelog</a>
+          <a href="/UnChess/community" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Community</a>
+          <a href="https://github.com/7r1ft/UnChess" target="_blank" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]"><i class="fa-brands fa-github"></i></a>
+        </div>
+      </div>
+    </header>
+
+    <main class="mx-auto w-full max-w-5xl flex-1 px-4 py-10 sm:px-8">
+      <div class="rounded-2xl border border-chessBorder bg-chessDark/95 p-7 sm:p-10 shadow-2xl">
+        <div class="text-center max-w-2xl mx-auto">
+          <img src="/UnChess/assets/unchess.svg" alt="UnChess" class="mx-auto h-14 w-14 rounded-xl mb-4" />
+          <h1 class="font-display text-3xl sm:text-4xl font-extrabold">Download UnChess</h1>
+          <p class="mt-2 text-sm sm:text-base text-neutral-300">Pick the recommended stable release or the bleeding-edge nightly build. Versions are fetched live from GitHub.</p>
+        </div>
+
+        <div id="cards" class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div class="rounded-xl border border-chessBorder bg-chessCard p-6 text-sm text-neutral-400">Loading latest stable release…</div>
+          <div class="rounded-xl border border-chessBorder bg-chessCard p-6 text-sm text-neutral-400">Loading latest nightly build…</div>
+        </div>
+
+        <div class="mt-8 pt-6 border-t border-chessBorder flex flex-col sm:flex-row items-center justify-between gap-4">
+          <p class="text-xs text-neutral-400">Windows 10 / 11 (x64) • Pair with the <code>ext/</code> or <code>ext-ff/</code> browser extension.</p>
+          <a href="https://github.com/7r1ft/UnChess/releases" target="_blank" rel="noopener noreferrer" class="btn-chess-secondary inline-flex items-center gap-2 rounded-xl px-6 py-3 text-sm font-display font-bold text-white">
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <span>Older Version..</span>
+          </a>
+        </div>
+      </div>
+    </main>
+
+    <footer class="border-t border-chessBorder bg-chessDark/95">
+      <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-5 sm:px-8 text-xs text-neutral-400">
+        <span>UnChess • Made by 7r1ft</span>
+        <a href="https://github.com/7r1ft/UnChess/releases" target="_blank" class="text-chessBtnHover hover:underline">All GitHub Releases</a>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    const CACHE_KEY = 'unchess_releases_v1';
+    const cardsEl = document.getElementById('cards');
+    function esc(s) { return String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
+    function fmtSize(bytes) { return bytes ? (bytes / 1024).toFixed(0) + ' KB' : ''; }
+
+    function buildCard(rel, isNightly) {
+      if (!rel) {
+        return `<div class="rounded-xl border border-chessBorder bg-chessCard p-6 flex flex-col justify-between">
+          <div>
+            <span class="rounded-full border border-chessBorder px-2.5 py-0.5 text-[11px] font-bold text-neutral-400">${isNightly ? 'Nightly' : 'Stable'}</span>
+            <h2 class="mt-3 font-display text-xl font-bold text-white">Unavailable</h2>
+            <p class="mt-2 text-sm text-neutral-400">Could not fetch this channel right now.</p>
+          </div>
+          <a href="https://github.com/7r1ft/UnChess/releases" target="_blank" class="btn-chess-secondary mt-5 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-bold text-white">Open GitHub Releases</a>
+        </div>`;
+      }
+      const exe = (rel.assets || []).find(a => a.name && a.name.toLowerCase().endsWith('.exe'));
+      const dlUrl = exe ? exe.browser_download_url : rel.html_url;
+      const date = (rel.published_at || '').slice(0, 10);
+      const size = exe ? fmtSize(exe.size) : '';
+      const badgeCls = isNightly
+        ? 'bg-[#e69f45]/20 border-[#e69f45]/50 text-[#e69f45]'
+        : 'bg-chessBtn/20 border-chessBtn/50 text-chessBtnHover';
+      const btnCls = isNightly ? 'btn-chess-amber' : 'btn-chess-primary';
+      const label = isNightly ? 'Nightly Build' : 'Stable Release (Recommended)';
+      const notes = esc((rel.body || '').split('\n').slice(0, 6).join('\n'));
+      return `<article class="rounded-xl border ${isNightly ? 'border-[#e69f45]/40' : 'border-chessBtn/60'} bg-chessCard p-6 flex flex-col justify-between">
+        <div>
+          <div class="flex items-center justify-between gap-2">
+            <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${badgeCls}">${label}</span>
+            <span class="text-xs text-neutral-400">${date}${size ? ' • ' + size : ''}</span>
+          </div>
+          <h2 class="mt-3 font-display text-2xl font-extrabold text-white">${esc(rel.name || rel.tag_name)}</h2>
+          <pre class="mt-3 whitespace-pre-wrap font-sans text-xs text-neutral-300 leading-relaxed max-h-36 overflow-y-auto">${notes || 'See release notes on GitHub.'}</pre>
+        </div>
+        <div class="mt-6 flex flex-col sm:flex-row gap-2.5">
+          <a href="${esc(dlUrl)}" class="${btnCls} flex-1 inline-flex items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-display font-extrabold text-white">
+            <i class="fa-solid fa-download"></i>
+            <span>Download ${esc(rel.tag_name)}</span>
+          </a>
+          <a href="${esc(rel.html_url)}" target="_blank" class="btn-chess-secondary inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white" title="Release notes">
+            <i class="fa-brands fa-github"></i>
+          </a>
+        </div>
+      </article>`;
+    }
+
+    async function load() {
+      let releases = [];
+      try {
+        const c = JSON.parse(sessionStorage.getItem(CACHE_KEY) || 'null');
+        if (c && Array.isArray(c.data) && Date.now() - c.ts < 300000) releases = c.data;
+      } catch (_) {}
+      if (!releases.length) {
+        try {
+          const ctrl = new AbortController();
+          const t = setTimeout(() => ctrl.abort(), 6000);
+          const r = await fetch('https://api.github.com/repos/7r1ft/UnChess/releases?per_page=20', { signal: ctrl.signal });
+          clearTimeout(t);
+          if (r.ok) {
+            releases = await r.json();
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data: releases }));
+          }
+        } catch (_) {}
+      }
+      if (!releases.length) {
+        try {
+          const r = await fetch('/UnChess/assets/releases.json');
+          if (r.ok) releases = await r.json();
+        } catch (_) {}
+      }
+      const stable = releases.find(r => !r.prerelease);
+      const nightly = releases.find(r => r.prerelease);
+      cardsEl.innerHTML = buildCard(stable, false) + buildCard(nightly, true);
+    }
+    load();
+  </script>
+</body>
+</html>

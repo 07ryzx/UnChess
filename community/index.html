@@ -40,7 +40,11 @@
           <a href="/UnChess/docs" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Docs</a>
           <a href="/UnChess/changelog" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]">Changelog</a>
           <a href="/UnChess/community" class="rounded-lg border border-chessBtn bg-chessBtn/15 px-3 py-2 text-xs sm:text-sm font-semibold text-chessBtnHover">Community</a>
-          <a href="https://github.com/7r1ft/UnChess" target="_blank" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs sm:text-sm font-semibold hover:bg-[#312e2b]"><i class="fa-brands fa-github"></i></a>
+          <div id="auth-area" class="flex items-center gap-2">
+            <button id="login-btn" class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs font-bold hover:border-chessBtn">
+              <i class="fa-brands fa-github"></i> Sign in
+            </button>
+          </div>
         </div>
       </div>
     </header>
@@ -53,10 +57,10 @@
             <div class="flex items-center gap-2.5">
               <h1 class="font-display text-3xl font-extrabold">Community Forum</h1>
               <span id="sync-badge" class="inline-flex items-center gap-1.5 rounded-full border border-chessBtn/40 bg-chessBtn/15 px-2.5 py-0.5 text-[11px] font-bold text-chessBtnHover">
-                <span class="h-1.5 w-1.5 rounded-full bg-chessBtnHover animate-pulse"></span> Firebase
+                <span class="h-1.5 w-1.5 rounded-full bg-chessBtnHover animate-pulse"></span> Live · Firestore
               </span>
             </div>
-            <p class="mt-1 text-sm text-neutral-400">Real-time threads &amp; replies synced instantaneously via <strong>Firebase Firestore</strong>.</p>
+            <p class="mt-1 text-sm text-neutral-400">Real-time forum powered by Firebase Firestore. Sign in with <strong>GitHub</strong> to post, reply, or like.</p>
           </div>
           <div class="flex items-center gap-2">
             <select id="sort" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs font-semibold text-white">
@@ -80,7 +84,7 @@
         </div>
 
         <div id="grid" class="mt-6 space-y-3">
-          <div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Connecting to Firebase real-time database…</div>
+          <div class="rounded-xl border border-chessBorder bg-chessCard p-5 text-sm text-neutral-400">Connecting to Firebase…</div>
         </div>
       </div>
 
@@ -92,8 +96,7 @@
         <div id="thread-content" class="mt-5"></div>
         <form id="reply-form" class="mt-6 rounded-xl border border-chessBorder bg-chessCard p-5 space-y-3">
           <h3 class="font-display text-sm font-bold text-chessBtnHover">Post a Reply</h3>
-          <input id="reply-author" type="text" maxlength="40" placeholder="Your name (optional)" class="w-full rounded-lg border border-chessBorder bg-[#181715] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn" />
-          <textarea id="reply-body" required rows="3" maxlength="3000" placeholder="Write your reply…" class="w-full rounded-lg border border-chessBorder bg-[#181715] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn"></textarea>
+          <textarea id="reply-body" required rows="3" maxlength="3000" placeholder="Write your reply (requires GitHub sign-in)…" class="w-full rounded-lg border border-chessBorder bg-[#181715] px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn"></textarea>
           <button type="submit" class="btn-3d rounded-lg px-5 py-2 text-xs font-extrabold text-white">Send Reply</button>
         </form>
       </div>
@@ -107,16 +110,13 @@
           <button type="button" id="close-modal" class="text-neutral-400 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
         </div>
         <input id="nt-title" required maxlength="120" placeholder="Thread title" class="w-full rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn" />
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <select id="nt-cat" class="rounded-lg border border-chessBorder bg-chessCard px-3 py-2.5 text-sm text-white">
-            <option>Help</option>
-            <option>Bug Report</option>
-            <option>Suggestion</option>
-            <option>Mods</option>
-            <option>Themes</option>
-          </select>
-          <input id="nt-author" maxlength="40" placeholder="Your name (optional)" class="rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn" />
-        </div>
+        <select id="nt-cat" class="w-full rounded-lg border border-chessBorder bg-chessCard px-3 py-2.5 text-sm text-white">
+          <option>Help</option>
+          <option>Bug Report</option>
+          <option>Suggestion</option>
+          <option>Mods</option>
+          <option>Themes</option>
+        </select>
         <textarea id="nt-body" required rows="4" maxlength="4000" placeholder="Describe your question, bug, suggestion, mod, or theme…" class="w-full rounded-lg border border-chessBorder bg-chessCard px-3.5 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-chessBtn"></textarea>
         <div class="flex justify-end gap-2">
           <button type="button" id="cancel-modal" class="rounded-lg border border-chessBorder bg-chessCard px-4 py-2 text-xs font-bold">Cancel</button>
@@ -139,12 +139,14 @@
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-app.js";
     import {
-      getFirestore, collection, doc, addDoc, updateDoc, increment,
+      getAuth, GithubAuthProvider, signInWithPopup, signOut, onAuthStateChanged
+    } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-auth.js";
+    import {
+      getFirestore, collection, doc, addDoc, getDoc, writeBatch, increment,
       onSnapshot, query, orderBy, serverTimestamp
     } from "https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js";
 
-    // Real Firebase Web App config for project `unchess-forum`
-    const firebaseConfig = window.UNCHESS_FIREBASE_CONFIG || {
+    const firebaseConfig = {
       apiKey: "AIzaSyDz3-svBdawE8-IaSy2ee1BNPbSUffBI-w",
       authDomain: "unchess-forum.firebaseapp.com",
       projectId: "unchess-forum",
@@ -153,22 +155,27 @@
       appId: "1:610358522454:web:642a80d4596c15bc1c01f7"
     };
 
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+    const ghProvider = new GithubAuthProvider();
+
     const grid = document.getElementById('grid');
     const listView = document.getElementById('list-view');
     const threadView = document.getElementById('thread-view');
     const threadContent = document.getElementById('thread-content');
-    const syncBadge = document.getElementById('sync-badge');
+    const authArea = document.getElementById('auth-area');
     const modal = document.getElementById('modal');
 
+    let user = null;
+    let ghLogin = '';
     let cat = 'All';
     let sort = 'newest';
     let threads = [];
     let activeThreadId = null;
     let unsubThread = null;
     let unsubReplies = null;
-    let db = null;
-
-    const configured = firebaseConfig.apiKey && !firebaseConfig.apiKey.startsWith("YOUR_");
+    let likeBusy = false;
 
     function esc(s) { return String(s || '').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])); }
     function fmtDate(ts) {
@@ -183,6 +190,40 @@
         : c === 'Mods' ? 'text-[#26c2a3] border-[#26c2a3]/40 bg-[#26c2a3]/15'
         : 'text-[#f7c631] border-[#f7c631]/40 bg-[#f7c631]/15';
     }
+    function authorHtml(name, login, photo) {
+      const safeName = esc(name || login || 'GitHub User');
+      const safeLogin = esc(login || name || '');
+      const url = safeLogin ? `https://github.com/${safeLogin}` : '#';
+      const img = photo ? `<img src="${esc(photo)}" alt="${safeName}" class="h-5 w-5 rounded-full border border-chessBorder" />` : `<i class="fa-brands fa-github text-neutral-400"></i>`;
+      return `<a href="${url}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="inline-flex items-center gap-1.5 hover:text-chessBtnHover hover:underline">${img}<strong class="text-neutral-200 hover:text-chessBtnHover">${safeName}</strong></a>`;
+    }
+
+    async function requireAuth() {
+      if (user) return true;
+      try {
+        const res = await signInWithPopup(auth, ghProvider);
+        ghLogin = res?._tokenResponse?.screenName || res?.user?.reloadUserInfo?.screenName || res?.user?.displayName || '';
+        return true;
+      } catch (e) {
+        alert('Sign in with GitHub is required to interact with the forum.');
+        return false;
+      }
+    }
+
+    onAuthStateChanged(auth, (u) => {
+      user = u;
+      if (u) {
+        ghLogin = u.reloadUserInfo?.screenName || ghLogin || (u.displayName || '').replace(/\s+/g, '');
+        const pfp = u.photoURL ? `<img src="${esc(u.photoURL)}" class="h-6 w-6 rounded-full border border-chessBorder" />` : '';
+        authArea.innerHTML = `
+          <a href="https://github.com/${esc(ghLogin)}" target="_blank" class="hidden sm:inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-2.5 py-1.5 text-xs font-semibold hover:border-chessBtn">${pfp}<span>${esc(ghLogin || u.displayName)}</span></a>
+          <button id="logout-btn" class="rounded-lg border border-chessBorder bg-chessCard px-2.5 py-2 text-xs font-semibold hover:bg-[#312e2b]" title="Sign out"><i class="fa-solid fa-right-from-bracket"></i></button>`;
+        document.getElementById('logout-btn').onclick = () => signOut(auth);
+      } else {
+        authArea.innerHTML = `<button id="login-btn" class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-3 py-2 text-xs font-bold hover:border-chessBtn"><i class="fa-brands fa-github"></i> Sign in</button>`;
+        document.getElementById('login-btn').onclick = requireAuth;
+      }
+    });
 
     function renderList() {
       const items = threads
@@ -197,25 +238,27 @@
         return;
       }
       grid.innerHTML = items.map(t => `
-        <a href="#thread/${esc(t.id)}" class="block rounded-xl border border-chessBorder bg-chessCard p-5 hover:border-chessBtn transition-colors">
+        <div onclick="location.hash='#thread/${esc(t.id)}'" class="cursor-pointer rounded-xl border border-chessBorder bg-chessCard p-5 hover:border-chessBtn transition-colors">
           <div class="flex items-start justify-between gap-3">
             <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-2 mb-1">
+              <div class="flex flex-wrap items-center gap-2 mb-1.5">
                 <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${catCls(t.category)}">${esc(t.category)}</span>
                 <h2 class="font-display text-base font-bold text-white truncate">${esc(t.title)}</h2>
               </div>
-              <p class="text-xs text-neutral-400">by <strong class="text-neutral-200">${esc(t.author || 'Anonymous')}</strong> • ${fmtDate(t.createdAt)}</p>
+              <div class="flex items-center gap-2 text-xs text-neutral-400">
+                ${authorHtml(t.author, t.authorLogin, t.authorPhoto)}
+                <span>• ${fmtDate(t.createdAt)}</span>
+              </div>
             </div>
             <div class="flex shrink-0 items-center gap-3 text-xs text-neutral-400">
               <span><i class="fa-solid fa-thumbs-up text-chessBtn mr-1"></i>${t.likes || 0}</span>
               <span><i class="fa-solid fa-comment mr-1"></i>${t.replyCount || 0}</span>
             </div>
           </div>
-        </a>`).join('');
+        </div>`).join('');
     }
 
     function openThread(id) {
-      if (!db) return;
       activeThreadId = id;
       listView.classList.add('hidden');
       threadView.classList.remove('hidden');
@@ -224,6 +267,15 @@
 
       let currentThread = null;
       let currentReplies = [];
+      let userLiked = false;
+
+      async function checkLiked() {
+        if (!user) { userLiked = false; return; }
+        try {
+          const s = await getDoc(doc(db, 'threads', id, 'likes', user.uid));
+          userLiked = s.exists();
+        } catch (_) { userLiked = false; }
+      }
 
       function paint() {
         if (!currentThread) {
@@ -234,8 +286,8 @@
         const rHtml = currentReplies.length
           ? currentReplies.map(rep => `
               <div class="rounded-xl border border-chessBorder bg-chessCard p-4">
-                <div class="flex items-center justify-between text-xs text-neutral-400 mb-1.5">
-                  <strong class="text-neutral-200">${esc(rep.author || 'Anonymous')}</strong>
+                <div class="flex items-center justify-between text-xs text-neutral-400 mb-2">
+                  ${authorHtml(rep.author, rep.authorLogin, rep.authorPhoto)}
                   <span>${fmtDate(rep.createdAt)}</span>
                 </div>
                 <pre class="whitespace-pre-wrap font-sans text-sm text-neutral-300 leading-relaxed">${esc(rep.body)}</pre>
@@ -246,10 +298,13 @@
             <div>
               <span class="rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${catCls(t.category)}">${esc(t.category)}</span>
               <h1 class="mt-2 font-display text-2xl font-extrabold text-white">${esc(t.title)}</h1>
-              <p class="mt-1 text-xs text-neutral-400">by <strong class="text-neutral-200">${esc(t.author || 'Anonymous')}</strong> • ${fmtDate(t.createdAt)}</p>
+              <div class="mt-1.5 flex items-center gap-2 text-xs text-neutral-400">
+                ${authorHtml(t.author, t.authorLogin, t.authorPhoto)}
+                <span>• ${fmtDate(t.createdAt)}</span>
+              </div>
             </div>
-            <button id="like-btn" class="inline-flex items-center gap-2 rounded-lg border border-chessBorder bg-chessCard px-4 py-2 text-xs font-bold hover:border-chessBtn">
-              <i class="fa-solid fa-thumbs-up text-chessBtn"></i> <span>${t.likes || 0}</span>
+            <button id="like-btn" class="inline-flex items-center gap-2 rounded-lg border ${userLiked ? 'border-chessBtn bg-chessBtn/20 text-chessBtnHover' : 'border-chessBorder bg-chessCard'} px-4 py-2 text-xs font-bold hover:border-chessBtn">
+              <i class="fa-solid fa-thumbs-up"></i> <span>${t.likes || 0}</span>
             </button>
           </div>
           <div class="mt-5 rounded-xl border border-chessBorder bg-chessCard p-5">
@@ -258,10 +313,34 @@
           <h2 class="mt-6 mb-3 font-display text-lg font-bold">Replies (${currentReplies.length})</h2>
           <div class="space-y-3">${rHtml}</div>`;
         document.getElementById('like-btn').onclick = async () => {
-          await updateDoc(doc(db, 'threads', id), { likes: increment(1) });
+          if (likeBusy) return;
+          if (!(await requireAuth())) return;
+          likeBusy = true;
+          try {
+            const likeRef = doc(db, 'threads', id, 'likes', user.uid);
+            const threadRef = doc(db, 'threads', id);
+            const snap = await getDoc(likeRef);
+            const batch = writeBatch(db);
+            if (snap.exists()) {
+              batch.delete(likeRef);
+              batch.update(threadRef, { likes: increment(-1) });
+              await batch.commit();
+              userLiked = false;
+            } else {
+              batch.set(likeRef, { uid: user.uid, createdAt: serverTimestamp() });
+              batch.update(threadRef, { likes: increment(1) });
+              await batch.commit();
+              userLiked = true;
+            }
+          } catch (err) {
+            console.error(err);
+          } finally {
+            likeBusy = false;
+          }
         };
       }
 
+      checkLiked().then(paint);
       unsubThread = onSnapshot(doc(db, 'threads', id), (snap) => {
         currentThread = snap.exists() ? { id: snap.id, ...snap.data() } : null;
         paint();
@@ -274,7 +353,7 @@
 
     function handleHash() {
       const m = /^#thread\/(.+)$/.exec(location.hash);
-      if (m && db) openThread(m[1]);
+      if (m) openThread(m[1]);
       else {
         activeThreadId = null;
         if (unsubThread) { unsubThread(); unsubThread = null; }
@@ -284,27 +363,15 @@
       }
     }
 
-    if (!configured) {
-      syncBadge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-[#e69f45]"></span> Setup Needed';
-      grid.innerHTML = `
-        <div class="rounded-xl border border-chessBorder bg-chessCard p-6 text-sm text-neutral-300 space-y-2">
-          <p class="font-display font-bold text-white">Connect your Firebase project</p>
-          <p class="text-neutral-400">Paste your Web App <code class="text-chessBtnHover">firebaseConfig</code> into <code class="text-neutral-200">community/index.html</code> (Firebase Console → Project Settings → Your apps) to activate instant real-time Firestore threads, replies, and likes.</p>
-        </div>`;
-    } else {
-      const app = initializeApp(firebaseConfig);
-      db = getFirestore(app);
-      syncBadge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-chessBtnHover"></span> Live · Firestore';
-      onSnapshot(query(collection(db, 'threads'), orderBy('createdAt', 'desc')), (snap) => {
-        threads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
-        renderList();
-      }, () => {
-        syncBadge.innerHTML = '<span class="h-1.5 w-1.5 rounded-full bg-[#e0524f]"></span> Error';
-      });
-      handleHash();
-    }
+    onSnapshot(query(collection(db, 'threads'), orderBy('createdAt', 'desc')), (snap) => {
+      threads = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderList();
+    });
 
-    document.getElementById('open-modal').onclick = () => modal.classList.remove('hidden');
+    document.getElementById('open-modal').onclick = async () => {
+      if (!(await requireAuth())) return;
+      modal.classList.remove('hidden');
+    };
     document.getElementById('close-modal').onclick = () => modal.classList.add('hidden');
     document.getElementById('cancel-modal').onclick = () => modal.classList.add('hidden');
     document.getElementById('back-btn').onclick = () => { location.hash = ''; };
@@ -320,11 +387,15 @@
 
     document.getElementById('new-thread-form').onsubmit = async (e) => {
       e.preventDefault();
-      if (!db) return;
+      if (!(await requireAuth())) return;
+      const login = ghLogin || (user.displayName || 'github-user').replace(/\s+/g, '');
       const ref = await addDoc(collection(db, 'threads'), {
         title: document.getElementById('nt-title').value.trim(),
         category: document.getElementById('nt-cat').value,
-        author: document.getElementById('nt-author').value.trim() || 'Anonymous',
+        author: user.displayName || login,
+        authorLogin: login,
+        authorPhoto: user.photoURL || '',
+        authorUid: user.uid,
         body: document.getElementById('nt-body').value.trim(),
         likes: 0,
         replyCount: 0,
@@ -337,17 +408,24 @@
 
     document.getElementById('reply-form').onsubmit = async (e) => {
       e.preventDefault();
-      if (!db || !activeThreadId) return;
+      if (!activeThreadId || !(await requireAuth())) return;
+      const login = ghLogin || (user.displayName || 'github-user').replace(/\s+/g, '');
       await addDoc(collection(db, 'threads', activeThreadId, 'replies'), {
-        author: document.getElementById('reply-author').value.trim() || 'Anonymous',
+        author: user.displayName || login,
+        authorLogin: login,
+        authorPhoto: user.photoURL || '',
+        authorUid: user.uid,
         body: document.getElementById('reply-body').value.trim(),
         createdAt: serverTimestamp(),
       });
-      await updateDoc(doc(db, 'threads', activeThreadId), { replyCount: increment(1) });
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'threads', activeThreadId), { replyCount: increment(1) });
+      await batch.commit();
       document.getElementById('reply-body').value = '';
     };
 
     window.addEventListener('hashchange', handleHash);
+    handleHash();
   </script>
 </body>
 </html>

@@ -186,5 +186,34 @@ syncMyMod();</code></pre>
       </div>
     </footer>
   </div>
+  <script>
+    (function () {
+      const links = Array.from(document.querySelectorAll('aside .nav-link'));
+      const sections = links.map(l => document.querySelector(l.getAttribute('href'))).filter(Boolean);
+      function setActive(id) {
+        links.forEach(l => l.classList.toggle('active', l.getAttribute('href') === '#' + id));
+      }
+      links.forEach(l => {
+        l.addEventListener('click', (e) => {
+          const target = document.querySelector(l.getAttribute('href'));
+          if (!target) return;
+          e.preventDefault();
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          history.replaceState(null, '', l.getAttribute('href'));
+          setActive(target.id);
+        });
+      });
+      function onScroll() {
+        let cur = sections[0];
+        for (const s of sections) {
+          if (s.getBoundingClientRect().top <= 140) cur = s;
+        }
+        if (cur) setActive(cur.id);
+      }
+      window.addEventListener('scroll', onScroll, { passive: true });
+      if (location.hash) setActive(location.hash.slice(1));
+      else onScroll();
+    })();
+  </script>
 </body>
 </html>
