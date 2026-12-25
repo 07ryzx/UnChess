@@ -8,14 +8,14 @@
 Built in Rust, zero-console capture exclusion, persistent themes & real-time community.
 
 ![Version](https://img.shields.io/badge/version-v2.3.0-81b64c?style=flat-square&labelColor=262421)
-![Website](https://img.shields.io/badge/website-unchess.netlify.app-26c2a3?style=flat-square&labelColor=262421)
+![Website](https://img.shields.io/badge/website-7r1ft.github.io%2FUnChess-26c2a3?style=flat-square&labelColor=262421)
 ![Windows](https://img.shields.io/badge/Windows-10%20%7C%2011-769656?style=flat-square&labelColor=262421)
 ![Sites](https://img.shields.io/badge/sites-Chess.com%20%7C%20Lichess%20%7C%20Duolingo-456b2e?style=flat-square&labelColor=262421)
 ![RPC](https://img.shields.io/badge/Discord-RPC-5865F2?style=flat-square&labelColor=262421)
 
 <br />
 
-[Website](https://unchess.netlify.app) · [Docs](https://unchess.netlify.app/docs) · [Changelog](https://unchess.netlify.app/changelog) · [Community Forum](https://unchess.netlify.app/community) · [Releases](https://github.com/7r1ft/UnChess/releases)
+[Website](https://7r1ft.github.io/UnChess/) · [Docs](https://7r1ft.github.io/UnChess/docs) · [Changelog](https://7r1ft.github.io/UnChess/changelog) · [Community Forum](https://7r1ft.github.io/UnChess/community) · [Releases](https://github.com/7r1ft/UnChess/releases)
 
 </div>
 
@@ -76,6 +76,6 @@ cargo build --release --manifest-path app\Cargo.toml
 
 <div align="center">
 
-Made by **7r1ft** · [Live Forum](https://unchess.netlify.app/community) · [Discord (KX Team)](https://discord.gg/QCfm2bWtbw) · [Discord (7anon)](https://discord.gg/483rpFaKNR)
+Made by **7r1ft** · [Live Forum](https://7r1ft.github.io/UnChess/community) · [Discord (KX Team)](https://discord.gg/QCfm2bWtbw) · [Discord (7anon)](https://discord.gg/483rpFaKNR)
 
 </div>
