@@ -918,14 +918,24 @@ unsafe fn draw_badge(g: *mut c_void, b: &Badge, sc: f64, vx: i32, vy: i32) {
     if !b.active { return; }
     let cx = (b.x * sc) as f32 - vx as f32;
     let cy = (b.y * sc) as f32 - vy as f32;
-    let r = (b.radius * sc).max(8.5) as f32;
-    let argb = 0xFF000000 | (b.color & 0x00FFFFFF);
-    fill_circle(g, argb, cx - r, cy - r, r * 2.0, r * 2.0);
+    let r = (b.radius * sc).max(9.5) as f32;
+    let rgb = b.color & 0x00FFFFFF;
+    // Darker 3D bottom bevel matching Chess.com brand move-classification icons
+    let dr = (((rgb >> 16) & 0xFF) as f32 * 0.72) as u32;
+    let dg = (((rgb >> 8) & 0xFF) as f32 * 0.72) as u32;
+    let db = ((rgb & 0xFF) as f32 * 0.72) as u32;
+    let bevel = 0xFF000000 | (dr << 16) | (dg << 8) | db;
+    let top = 0xFF000000 | rgb;
+    let bevel_off = (r * 0.14).max(1.5);
+    fill_circle(g, bevel, cx - r, cy - r + bevel_off, r * 2.0, r * 2.0);
+    fill_circle(g, top, cx - r, cy - r, r * 2.0, r * 2.0);
     let mut pen = null_mut();
-    GdipCreatePen1(0xFFFFFFFF, (1.6 * sc as f32).max(1.2), 2, &mut pen);
-    GdipDrawEllipse(g, pen, cx - r, cy - r, r * 2.0, r * 2.0);
+    GdipCreatePen1(0x33FFFFFF, (1.0 * sc as f32).max(0.8), 2, &mut pen);
+    GdipDrawEllipse(g, pen, cx - r + 0.5, cy - r + 0.5, r * 2.0 - 1.0, r * 2.0 - 1.0);
     GdipDeletePen(pen);
-    let fsz = if b.symbol.len() > 1 { r * 0.88 } else { r * 1.12 };
+    let fsz = if b.symbol.len() > 1 { r * 0.90 } else { r * 1.15 };
+    // Subtle symbol shadow + crisp white symbol
+    text(g, &b.symbol, fsz, true, bevel, cx - r, cy - r + (r * 0.08).max(0.9), r * 2.0, r * 2.0, 1);
     text(g, &b.symbol, fsz, true, 0xFFFFFFFF, cx - r, cy - r, r * 2.0, r * 2.0, 1);
 }
 

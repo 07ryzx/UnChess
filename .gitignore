@@ -5,6 +5,7 @@ app/target/
 *.png
 !assets/unchess.png
 *.log
+.netlify
 .DS_Store
 Thumbs.db
 
