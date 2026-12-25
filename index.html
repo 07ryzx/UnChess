@@ -3,7 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UnChess — Releases v2.0.0</title>
+  <title>UnChess — Releases v2.2.8</title>
+  <link rel="icon" type="image/svg+xml" href="assets/unchess.svg" />
+  <link rel="alternate icon" type="image/png" href="assets/unchess.png" />
   <!-- Google Fonts: Montserrat for Chess.com-style bold headings & Inter for clean UI -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -81,10 +83,8 @@
     <!-- Top Navigation Bar (Chess.com Sidebar/Header vibe) -->
     <header class="border-b border-chessBorder bg-chessDark/95 backdrop-blur-sm sticky top-0 z-30">
       <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-3 sm:px-8">
-        <a href="#" class="flex items-center gap-2.5 group">
-          <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-chessBtn text-white shadow-md">
-            <i class="fa-solid fa-chess-knight text-xl"></i>
-          </div>
+        <a href="index.html" class="flex items-center gap-2.5 group">
+          <img src="assets/unchess.svg" alt="UnChess" class="h-10 w-10 rounded-lg" />
           <span class="font-display text-xl font-extrabold tracking-tight text-white">
             Un<span class="text-chessBtn">Chess</span>
           </span>
@@ -136,7 +136,7 @@
         <div class="rounded-2xl border border-chessBorder bg-chessDark/95 p-8 sm:p-12 shadow-2xl text-center">
           <div class="inline-flex items-center gap-2 rounded-full bg-chessCard border border-chessBorder px-4 py-1.5 text-xs font-semibold text-chessBtn mb-6">
             <i class="fa-solid fa-tag"></i>
-            <span data-i18n="badge">Release v2.0.0 Available</span>
+            <span data-i18n="badge">Release v2.2.8 Available</span>
           </div>
 
           <h1
@@ -150,23 +150,23 @@
             class="mx-auto mt-4 max-w-xl text-base sm:text-lg text-neutral-300 leading-relaxed"
             data-i18n="heroDesc"
           >
-            A clean, distraction-free chess experience designed for speed and focus. Grab the latest build directly from GitHub Releases v2.0.0.
+            A clean, distraction-free chess experience designed for speed and focus. Grab the latest build directly from GitHub Releases v2.2.8.
           </p>
 
           <!-- Primary CTA Buttons -->
           <div class="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
             <a
-              href="https://github.com/07ryzx/UnChess/releases/tag/v2.0.0"
+              href="https://github.com/7r1ft/UnChess/releases/latest"
               target="_blank"
               rel="noopener noreferrer"
               class="btn-chess-primary w-full sm:w-auto inline-flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-base sm:text-lg font-display font-extrabold text-white"
             >
               <i class="fa-solid fa-download text-lg"></i>
-              <span data-i18n="installBtn">Install v2.0.0</span>
+              <span data-i18n="installBtn">Install v2.2.8</span>
             </a>
 
             <a
-              href="https://github.com/07ryzx/UnChess"
+              href="https://github.com/7r1ft/UnChess"
               target="_blank"
               rel="noopener noreferrer"
               class="btn-chess-secondary w-full sm:w-auto inline-flex items-center justify-center gap-3 rounded-xl px-8 py-4 text-base sm:text-lg font-display font-bold text-white"
@@ -195,7 +195,7 @@
             </div>
             <h2 class="font-display text-lg font-bold text-white" data-i18n="feat2Title">Fast &amp; Lightweight</h2>
             <p class="mt-2 text-sm text-neutral-400 leading-relaxed" data-i18n="feat2Desc">
-              Optimized in release 2.0.0 for instant launch and responsive gameplay.
+              Optimized in release 2.2.8 for instant launch and responsive gameplay.
             </p>
           </div>
 
@@ -203,9 +203,9 @@
             <div class="mb-4 flex h-11 w-11 items-center justify-center rounded-lg bg-chessBtn/15 text-chessBtn text-xl">
               <i class="fa-solid fa-code-branch"></i>
             </div>
-            <h2 class="font-display text-lg font-bold text-white" data-i18n="feat3Title">Releases v2.0.0</h2>
+            <h2 class="font-display text-lg font-bold text-white" data-i18n="feat3Title">Releases v2.2.8</h2>
             <p class="mt-2 text-sm text-neutral-400 leading-relaxed" data-i18n="feat3Desc">
-              One-click install directly from the official 07ryzx/UnChess v2.0.0 release page.
+              One-click install directly from the official 7r1ft/UnChess v2.2.8 release page.
             </p>
           </div>
         </div>
@@ -240,7 +240,7 @@
         </div>
 
         <p class="text-xs text-neutral-400" data-i18n="footerNote">
-          UnChess • 07ryzx/UnChess
+          UnChess • Made by 7r1ft • 7r1ft/UnChess
         </p>
       </div>
     </footer>
@@ -250,74 +250,74 @@
     (function () {
       const translations = {
         en: {
-          badge: 'Release v2.0.0 Available',
+          badge: 'Release v2.2.8 Available',
           heroTitle: 'Play Smarter with UnChess',
-          heroDesc: 'A clean, distraction-free chess experience designed for speed and focus. Grab the latest build directly from GitHub Releases v2.0.0.',
-          installBtn: 'Install v2.0.0',
+          heroDesc: 'A clean, distraction-free chess experience designed for speed and focus. Grab the latest build directly from GitHub Releases v2.2.8.',
+          installBtn: 'Install v2.2.8',
           sourceBtn: 'View Source',
           feat1Title: 'Clean Interface',
           feat1Desc: 'Classic green and cream aesthetic built for comfortable focus with zero clutter.',
           feat2Title: 'Fast & Lightweight',
-          feat2Desc: 'Optimized in release 2.0.0 for instant launch and responsive gameplay.',
-          feat3Title: 'Releases v2.0.0',
-          feat3Desc: 'One-click install directly from the official 07ryzx/UnChess v2.0.0 release page.',
-          footerNote: 'UnChess • 07ryzx/UnChess',
+          feat2Desc: 'Optimized in release 2.2.8 for instant launch and responsive gameplay.',
+          feat3Title: 'Releases v2.2.8',
+          feat3Desc: 'One-click install directly from the official 7r1ft/UnChess v2.2.8 release page.',
+          footerNote: 'UnChess • Made by 7r1ft • 7r1ft/UnChess',
         },
         id: {
-          badge: 'Rilis v2.0.0 Tersedia',
+          badge: 'Rilis v2.2.8 Tersedia',
           heroTitle: 'Main Lebih Cerdas dengan UnChess',
-          heroDesc: 'Pengalaman catur yang bersih dan bebas gangguan untuk kecepatan dan fokus. Unduh versi terbaru langsung dari GitHub Releases v2.0.0.',
-          installBtn: 'Pasang v2.0.0',
+          heroDesc: 'Pengalaman catur yang bersih dan bebas gangguan untuk kecepatan dan fokus. Unduh versi terbaru langsung dari GitHub Releases v2.2.8.',
+          installBtn: 'Pasang v2.2.8',
           sourceBtn: 'Lihat Kode',
           feat1Title: 'Antarmuka Bersih',
           feat1Desc: 'Tampilan klasik hijau dan krem yang nyaman untuk fokus tanpa gangguan.',
           feat2Title: 'Cepat & Ringan',
-          feat2Desc: 'Dioptimalkan pada rilis 2.0.0 untuk peluncuran instan dan responsif.',
-          feat3Title: 'Releases v2.0.0',
-          feat3Desc: 'Instalasi mudah langsung dari halaman resmi rilis 07ryzx/UnChess v2.0.0.',
-          footerNote: 'UnChess • 07ryzx/UnChess',
+          feat2Desc: 'Dioptimalkan pada rilis 2.2.8 untuk peluncuran instan dan responsif.',
+          feat3Title: 'Releases v2.2.8',
+          feat3Desc: 'Instalasi mudah langsung dari halaman resmi rilis 7r1ft/UnChess v2.2.8.',
+          footerNote: 'UnChess • Made by 7r1ft • 7r1ft/UnChess',
         },
         fr: {
-          badge: 'Version v2.0.0 disponible',
+          badge: 'Version v2.2.8 disponible',
           heroTitle: 'Jouez plus intelligemment avec UnChess',
-          heroDesc: "Une expérience d'échecs épurée conçue pour la rapidité et la concentration. Téléchargez la version depuis GitHub Releases v2.0.0.",
-          installBtn: 'Installer v2.0.0',
+          heroDesc: "Une expérience d'échecs épurée conçue pour la rapidité et la concentration. Téléchargez la version depuis GitHub Releases v2.2.8.",
+          installBtn: 'Installer v2.2.8',
           sourceBtn: 'Voir le code',
           feat1Title: 'Interface épurée',
           feat1Desc: 'Esthétique classique verte et crème pensée pour le confort et la concentration.',
           feat2Title: 'Rapide et léger',
-          feat2Desc: 'Optimisé dans la version 2.0.0 pour un lancement instantané.',
-          feat3Title: 'Releases v2.0.0',
-          feat3Desc: 'Installation directe depuis la page officielle 07ryzx/UnChess v2.0.0.',
-          footerNote: 'UnChess • 07ryzx/UnChess',
+          feat2Desc: 'Optimisé dans la version 2.2.8 pour un lancement instantané.',
+          feat3Title: 'Releases v2.2.8',
+          feat3Desc: 'Installation directe depuis la page officielle 7r1ft/UnChess v2.2.8.',
+          footerNote: 'UnChess • Made by 7r1ft • 7r1ft/UnChess',
         },
         ru: {
-          badge: 'Доступен релиз v2.0.0',
+          badge: 'Доступен релиз v2.2.8',
           heroTitle: 'Играйте умнее с UnChess',
-          heroDesc: 'Чистые и минималистичные шахматы для скорости и концентрации. Скачайте сборку напрямую из GitHub Releases v2.0.0.',
-          installBtn: 'Установить v2.0.0',
+          heroDesc: 'Чистые и минималистичные шахматы для скорости и концентрации. Скачайте сборку напрямую из GitHub Releases v2.2.8.',
+          installBtn: 'Установить v2.2.8',
           sourceBtn: 'Исходный код',
           feat1Title: 'Чистый интерфейс',
           feat1Desc: 'Классические зелёный и кремовый цвета для комфортной игры без лишнего шума.',
           feat2Title: 'Быстрый и лёгкий',
-          feat2Desc: 'Оптимизировано в релизе 2.0.0 для мгновенного запуска и отклика.',
-          feat3Title: 'Релиз v2.0.0',
-          feat3Desc: 'Установка напрямую с официальной страницы 07ryzx/UnChess v2.0.0.',
-          footerNote: 'UnChess • 07ryzx/UnChess',
+          feat2Desc: 'Оптимизировано в релизе 2.2.8 для мгновенного запуска и отклика.',
+          feat3Title: 'Релиз v2.2.8',
+          feat3Desc: 'Установка напрямую с официальной страницы 7r1ft/UnChess v2.2.8.',
+          footerNote: 'UnChess • Made by 7r1ft • 7r1ft/UnChess',
         },
         vi: {
-          badge: 'Đã có bản phát hành v2.0.0',
+          badge: 'Đã có bản phát hành v2.2.8',
           heroTitle: 'Chơi thông minh hơn với UnChess',
-          heroDesc: 'Trải nghiệm cờ vua tối giản, tập trung và mượt mà. Tải bản mới nhất trực tiếp từ GitHub Releases v2.0.0.',
-          installBtn: 'Cài đặt v2.0.0',
+          heroDesc: 'Trải nghiệm cờ vua tối giản, tập trung và mượt mà. Tải bản mới nhất trực tiếp từ GitHub Releases v2.2.8.',
+          installBtn: 'Cài đặt v2.2.8',
           sourceBtn: 'Xem mã nguồn',
           feat1Title: 'Giao diện sạch đẹp',
           feat1Desc: 'Tông màu xanh lá và kem cổ điển giúp tập trung thoải mái, không rối mắt.',
           feat2Title: 'Nhanh & Nhẹ',
-          feat2Desc: 'Được tối ưu trong bản 2.0.0 để mở tức thì và phản hồi mượt mà.',
-          feat3Title: 'Bản phát hành v2.0.0',
-          feat3Desc: 'Cài đặt trực tiếp từ trang phát hành chính thức 07ryzx/UnChess v2.0.0.',
-          footerNote: 'UnChess • 07ryzx/UnChess',
+          feat2Desc: 'Được tối ưu trong bản 2.2.8 để mở tức thì và phản hồi mượt mà.',
+          feat3Title: 'Bản phát hành v2.2.8',
+          feat3Desc: 'Cài đặt trực tiếp từ trang phát hành chính thức 7r1ft/UnChess v2.2.8.',
+          footerNote: 'UnChess • Made by 7r1ft • 7r1ft/UnChess',
         },
       };
 

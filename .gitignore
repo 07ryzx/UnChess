@@ -3,6 +3,7 @@ app/target/
 *.zip
 *.xpi
 *.png
+!assets/unchess.png
 *.log
 .DS_Store
 Thumbs.db
